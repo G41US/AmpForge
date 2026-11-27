@@ -1,0 +1,73 @@
+name: Release
+
+# Bump versionName/versionCode in version.properties and push to main.
+# Builds a signed APK and publishes it as the latest release, which the in-app updater checks.
+on:
+  push:
+    branches: [main]
+    paths: [version.properties, .github/workflows/release.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          name=$(grep '^versionName=' version.properties | cut -d= -f2)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if gh release view "v$name" >/dev/null 2>&1; then
+            echo "Release v$name already exists; skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v5
+        if: steps.version.outputs.skip != 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        if: steps.version.outputs.skip != 'true'
+        with:
+          packages: platform-tools
+          accept-android-sdk-licenses: true
+
+      - if: steps.version.outputs.skip != 'true'
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.version.outputs.skip != 'true'
+        with:
+          gradle-version: "8.13"
+
+      - name: Build release APK
+        if: steps.version.outputs.skip != 'true'
+        run: gradle --no-daemon assembleRelease
+
+      - name: Verify signature
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
+          cp "$apk" "AmpForge-${{ steps.version.outputs.name }}.apk"
+          cp "$apk" AmpForge.apk
+
+      - name: Publish release
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.version.outputs.name }}" "AmpForge-${{ steps.version.outputs.name }}.apk" AmpForge.apk \
+            --target "$GITHUB_SHA" \
+            --title "AmpForge ${{ steps.version.outputs.name }}" \
+            --notes "" \
+            --latest

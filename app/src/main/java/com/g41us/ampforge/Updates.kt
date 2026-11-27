@@ -47,7 +47,7 @@ object Updates {
                 .map { assets!!.getJSONObject(it) }
                 .firstOrNull { it.optString("name").endsWith(".apk", true) }
                 ?.optString("browser_download_url")
-                ?.takeIf { it.startsWith(DOWNLOADS) }
+                ?.takeIf { it.startsWith(DOWNLOADS, ignoreCase = true) }
                 ?: throw IOException("The latest release has no app file yet. Try again in a few minutes.")
             return if (isNewer(tag, BuildConfig.VERSION_NAME)) UpdateInfo(tag, apkUrl) else null
         } finally { conn.disconnect() }
