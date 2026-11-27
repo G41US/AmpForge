@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["app/src/main/java/**", "app/src/main/res/**", ".github/workflows/shots.yml"]
+    paths: ["app/src/main/**", ".github/workflows/shots.yml", ".github/shots.sh"]
 
 permissions:
   contents: write
