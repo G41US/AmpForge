@@ -1,8 +1,10 @@
 #!/bin/sh
 # Installs the debug build, grants the mic, and screenshots each tab.
-apk=$(find app/build -name "app-debug.apk" | head -1)
-adb install -r -g "$apk"
 mkdir -p shots
+apk=$(find app/build -name "app-debug.apk" | head -1)
+echo "apk: $apk" > shots/log.txt
+adb install -r -t -g "$apk" >> shots/log.txt 2>&1
+
 adb shell am start -n com.g41us.ampforge/.MainActivity
 sleep 8
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
