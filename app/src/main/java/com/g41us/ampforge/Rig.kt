@@ -1,0 +1,208 @@
+package com.g41us.ampforge
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+data class Preset(val name: String, val values: FloatArray, val model: String? = null, val ir: String? = null, val builtIn: Boolean = false)
+
+/** The current rig: every knob, the loaded neural model and cab IR. Survives restarts. */
+object Rig {
+    val values = mutableStateListOf<Float>().apply { addAll(P.DEFAULTS.toList()) }
+    var modelName by mutableStateOf<String?>(null)
+    var irName by mutableStateOf<String?>(null)
+    var presetName by mutableStateOf("Classic Crunch")
+    var userPresets = mutableStateListOf<Preset>()
+    var message by mutableStateOf<String?>(null)
+
+    private lateinit var app: Context
+    private val prefs get() = app.getSharedPreferences("rig", Context.MODE_PRIVATE)
+
+    fun init(context: Context) {
+        if (::app.isInitialized) return
+        app = context.applicationContext
+        prefs.getString("values", null)?.let { s ->
+            val a = JSONArray(s)
+            for (i in 0 until minOf(a.length(), P.COUNT)) values[i] = a.getDouble(i).toFloat()
+        }
+        values[P.MUTE] = 0f
+        modelName = prefs.getString("model", null)?.takeIf { modelFile(it).exists() }
+        irName = prefs.getString("ir", null)?.takeIf { irFile(it).exists() }
+        presetName = prefs.getString("preset", presetName) ?: presetName
+        prefs.getString("presets", null)?.let { s ->
+            val a = JSONArray(s)
+            for (i in 0 until a.length()) userPresets += presetFromJson(a.getJSONObject(i))
+        }
+        pushAll()
+    }
+
+    operator fun get(id: Int) = values[id]
+    fun on(id: Int) = values[id] > 0.5f
+
+    fun set(id: Int, v: Float) {
+        if (values[id] == v) return
+        values[id] = v
+        Native.setParam(id, v)
+        if (id != P.MUTE) save()
+    }
+
+    fun toggle(id: Int) = set(id, if (on(id)) 0f else 1f)
+
+    /** Sends everything to the engine, including the model and IR files. */
+    fun pushAll() {
+        for (i in 0 until P.COUNT) Native.setParam(i, values[i])
+        val m = modelName?.let { modelFile(it).path }
+        val ir = irName?.let { irFile(it).path }
+        scope.launch(Dispatchers.IO) {
+            m?.let { Native.loadNam(it) }
+            ir?.let { Native.loadIr(it) }
+        }
+    }
+
+    /** Re-sends the IR after the engine restarts at a new sample rate. */
+    fun reloadIr() { irName?.let { n -> scope.launch(Dispatchers.IO) { Native.loadIr(irFile(n).path) } } }
+
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    var loading by mutableStateOf(false)
+
+    private fun save() {
+        prefs.edit()
+            .putString("values", JSONArray(values.map { it.toDouble() }).toString())
+            .putString("model", modelName)
+            .putString("ir", irName)
+            .putString("preset", presetName)
+            .apply()
+    }
+
+    // ---------------------------------------------------------------- presets
+    val builtInPresets: List<Preset> = listOf(
+        preset("Glass Clean", P.AMP_MODEL to 0f, P.AMP_GAIN to 4f, P.TREBLE to 6.5f, P.PRESENCE to 6f, P.CAB_TYPE to 0f, P.REV_MIX to 3f, P.REV_SIZE to 6f),
+        preset("Classic Crunch"),
+        preset("Blues Breaker", P.AMP_GAIN to 4.5f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 3f, P.DRIVE_TONE to 6f, P.DRIVE_LEVEL to 6.5f, P.CAB_TYPE to 1f, P.MID to 6f),
+        preset("Rock Rhythm", P.AMP_GAIN to 7.5f, P.MID to 6f, P.TREBLE to 6f, P.CAB_TYPE to 2f, P.REV_MIX to 1.5f),
+        preset("Lead Solo", P.AMP_MODEL to 2f, P.AMP_GAIN to 7f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 2f, P.DRIVE_LEVEL to 8f,
+            P.DELAY_ON to 1f, P.DELAY_TIME to 420f, P.DELAY_FB to 3f, P.DELAY_MIX to 2.5f, P.REV_MIX to 2.5f),
+        preset("Modern Metal", P.AMP_MODEL to 3f, P.AMP_GAIN to 7f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 0f, P.DRIVE_TONE to 6f, P.DRIVE_LEVEL to 8f,
+            P.GATE_THRESH to -55f, P.BASS to 6f, P.MID to 3.5f, P.TREBLE to 6.5f, P.CAB_TYPE to 2f, P.REV_MIX to 0.5f),
+        preset("Ambient Swells", P.AMP_MODEL to 0f, P.AMP_GAIN to 3f, P.DELAY_ON to 1f, P.DELAY_TIME to 600f, P.DELAY_FB to 6f, P.DELAY_MIX to 4f,
+            P.REV_SIZE to 9f, P.REV_MIX to 6f, P.CAB_TYPE to 0f),
+    )
+
+    private fun preset(name: String, vararg overrides: Pair<Int, Float>): Preset {
+        val v = P.DEFAULTS.copyOf()
+        for ((k, x) in overrides) v[k] = x
+        return Preset(name, v, builtIn = true)
+    }
+
+    fun apply(p: Preset) {
+        for (i in 0 until P.COUNT) if (i != P.INPUT_GAIN && i != P.MASTER && i != P.MUTE) set(i, p.values[i])
+        scope.launch {
+            if (p.model != null && modelFile(p.model).exists() && p.model != modelName) setModel(p.model)
+            if (p.ir != null && irFile(p.ir).exists() && p.ir != irName) setIr(p.ir)
+            if (p.values[P.CAB_TYPE] == P.CAB_CUSTOM.toFloat() && irName == null) set(P.CAB_TYPE, 2f)
+        }
+        presetName = p.name
+        save()
+    }
+
+    fun saveCurrentAs(name: String) {
+        val p = Preset(name.trim().ifEmpty { "My Rig" }, values.toFloatArray(), modelName, irName)
+        userPresets.removeAll { it.name == p.name }
+        userPresets.add(0, p)
+        presetName = p.name
+        savePresets()
+        save()
+    }
+
+    fun deletePreset(p: Preset) { userPresets.remove(p); savePresets() }
+
+    private fun savePresets() {
+        val a = JSONArray()
+        for (p in userPresets) a.put(JSONObject().apply {
+            put("name", p.name)
+            put("values", JSONArray(p.values.map { it.toDouble() }))
+            put("model", p.model ?: JSONObject.NULL)
+            put("ir", p.ir ?: JSONObject.NULL)
+        })
+        prefs.edit().putString("presets", a.toString()).apply()
+    }
+
+    private fun presetFromJson(o: JSONObject): Preset {
+        val v = P.DEFAULTS.copyOf()
+        val a = o.getJSONArray("values")
+        for (i in 0 until minOf(a.length(), P.COUNT)) v[i] = a.getDouble(i).toFloat()
+        return Preset(o.getString("name"), v, o.optString("model").takeIf { o.has("model") && !o.isNull("model") },
+            o.optString("ir").takeIf { o.has("ir") && !o.isNull("ir") })
+    }
+
+    // ---------------------------------------------------------------- model and IR library
+    private fun dir(name: String) = File(app.filesDir, name).apply { mkdirs() }
+    fun modelFile(name: String) = File(dir("models"), name)
+    fun irFile(name: String) = File(dir("irs"), name)
+    fun models() = dir("models").listFiles()?.map { it.name }?.sorted().orEmpty()
+    fun irs() = dir("irs").listFiles()?.map { it.name }?.sorted().orEmpty()
+
+    suspend fun setModel(name: String?) {
+        if (name == null) { Native.unloadNam(); modelName = null; save(); return }
+        loading = true
+        val r = withContext(Dispatchers.IO) { Native.loadNam(modelFile(name).path) }
+        loading = false
+        if (r.startsWith("!")) { message = r.drop(1); return }
+        if (r.isNotEmpty()) message = r
+        modelName = name
+        set(P.AMP_MODEL, P.MODEL_NEURAL.toFloat())
+        save()
+    }
+
+    suspend fun setIr(name: String) {
+        val r = withContext(Dispatchers.IO) { Native.loadIr(irFile(name).path) }
+        if (r.isNotEmpty()) { message = r; return }
+        irName = name
+        set(P.CAB_TYPE, P.CAB_CUSTOM.toFloat())
+        save()
+    }
+
+    fun deleteModel(name: String) {
+        if (modelName == name) { Native.unloadNam(); modelName = null; save() }
+        modelFile(name).delete()
+    }
+    fun deleteIr(name: String) {
+        if (irName == name) { irName = null; set(P.CAB_TYPE, 2f) }
+        irFile(name).delete()
+    }
+
+    /** Copies a picked file into the library. Returns the stored name, or null with [message] set. */
+    suspend fun import(context: Context, uri: Uri, kind: String): String? = withContext(Dispatchers.IO) {
+        val ext = if (kind == "models") ".nam" else ".wav"
+        var name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else null
+        } ?: "file$ext"
+        if (!name.endsWith(ext, ignoreCase = true)) {
+            message = if (kind == "models") "Pick a .nam amp model file." else "Pick a .wav cab IR file."
+            return@withContext null
+        }
+        name = name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
+        val target = File(dir(kind), name)
+        try {
+            context.contentResolver.openInputStream(uri)?.use { i -> target.outputStream().use { i.copyTo(it) } }
+                ?: throw IllegalStateException()
+            name
+        } catch (_: Exception) {
+            target.delete()
+            message = "Couldn't read that file."
+            null
+        }
+    }
+}

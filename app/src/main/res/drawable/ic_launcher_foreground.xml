@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A guitar pick with an amp knob pointer, centred in the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M54,30C67,30 76,35 76,44C76,56 63,72 54,79C45,72 32,56 32,44C32,35 41,30 54,30Z" />
+    <path android:fillColor="#FFFF6A1F"
+        android:pathData="M54,38a11,11 0,1 1,-0.01,0Z" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3.2" android:strokeLineCap="round"
+        android:pathData="M54,49L60.5,42.5" />
+</vector>

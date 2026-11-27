@@ -1,0 +1,67 @@
+package com.g41us.ampforge
+
+/** Bridge to the C++ audio engine (app/src/main/cpp). */
+object Native {
+    /** False if the engine library failed to load (e.g. unsupported CPU); the UI still works. */
+    val loaded: Boolean = try { System.loadLibrary("ampforge"); true } catch (_: Throwable) { false }
+
+    /** Returns "" when audio started, otherwise a readable error. */
+    fun start(inputId: Int, outputId: Int, lowLatency: Boolean): String =
+        if (loaded) nStart(inputId, outputId, lowLatency) else "The audio engine isn't available on this device."
+    fun stop() { if (loaded) nStop() }
+    fun isRunning() = loaded && nIsRunning()
+    fun takeDisconnected() = loaded && nTakeDisconnected()
+    fun setParam(id: Int, value: Float) { if (loaded) nSetParam(id, value) }
+
+    /** "!message" on failure, otherwise "" or a warning note. */
+    fun loadNam(path: String): String = if (loaded) nLoadNam(path) else "!The audio engine isn't available."
+    fun unloadNam() { if (loaded) nUnloadNam() }
+
+    /** "" on success, else an error. */
+    fun loadIr(path: String): String = if (loaded) nLoadIr(path) else "The audio engine isn't available."
+
+    /** Fills [hz, level, inPeak, outPeak, cpuLoad, latencyMs]. */
+    fun poll(out: FloatArray, wantPitch: Boolean) { if (loaded) nPoll(out, wantPitch) }
+    fun describe(): String = if (loaded) nDescribe() else ""
+
+    @JvmStatic private external fun nStart(inputId: Int, outputId: Int, lowLatency: Boolean): String
+    @JvmStatic private external fun nStop()
+    @JvmStatic private external fun nIsRunning(): Boolean
+    @JvmStatic private external fun nTakeDisconnected(): Boolean
+    @JvmStatic private external fun nSetParam(id: Int, value: Float)
+    @JvmStatic private external fun nLoadNam(path: String): String
+    @JvmStatic private external fun nUnloadNam()
+    @JvmStatic private external fun nLoadIr(path: String): String
+    @JvmStatic private external fun nPoll(out: FloatArray, wantPitch: Boolean)
+    @JvmStatic private external fun nDescribe(): String
+}
+
+/** Parameter ids, identical to the enum in chain.h. */
+object P {
+    const val INPUT_GAIN = 0
+    const val GATE_ON = 1; const val GATE_THRESH = 2
+    const val DRIVE_ON = 3; const val DRIVE_GAIN = 4; const val DRIVE_TONE = 5; const val DRIVE_LEVEL = 6
+    const val AMP_ON = 7; const val AMP_MODEL = 8; const val AMP_GAIN = 9; const val BASS = 10; const val MID = 11
+    const val TREBLE = 12; const val PRESENCE = 13; const val AMP_VOL = 14
+    const val CAB_ON = 15; const val CAB_TYPE = 16
+    const val DELAY_ON = 17; const val DELAY_TIME = 18; const val DELAY_FB = 19; const val DELAY_MIX = 20
+    const val REV_ON = 21; const val REV_SIZE = 22; const val REV_DAMP = 23; const val REV_MIX = 24
+    const val MASTER = 25
+    const val MUTE = 26
+    const val COUNT = 27
+
+    val DEFAULTS = floatArrayOf(
+        6f,
+        1f, -62f,
+        0f, 4f, 5f, 6f,
+        1f, 1f, 5f, 5f, 5f, 6f, 5f, 6f,
+        1f, 2f,
+        0f, 380f, 3f, 3f,
+        1f, 5f, 4f, 2f,
+        -6f,
+        0f,
+    )
+
+    const val MODEL_NEURAL = 4
+    const val CAB_CUSTOM = 3
+}

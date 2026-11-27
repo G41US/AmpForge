@@ -1,0 +1,239 @@
+#include "chain.h"
+
+#include <cmath>
+#include <exception>
+
+#include "NAM/dsp.h"
+#include "NAM/get_dsp.h"
+
+namespace af {
+
+static const float kDefaults[kParamCount] = {
+    6,            // input gain dB
+    1, -62,       // gate
+    0, 4, 5, 6,   // drive
+    1, kCrunch, 5, 5, 5, 6, 5, 6,  // amp
+    1, 2,         // cab
+    0, 380, 3, 3, // delay
+    1, 5, 4, 2,   // reverb
+    -6,           // master dB
+    0,            // mute
+};
+
+Chain::Chain() {
+    for (int i = 0; i < kParamCount; ++i) { params_[i].store(kDefaults[i]); applied_[i] = 0; }
+}
+
+Chain::~Chain() {
+    delete nam_;
+    delete namNext_.exchange(nullptr);
+    delete namTrash_.exchange(nullptr);
+    delete custom_;
+    delete irNext_.exchange(nullptr);
+    delete irTrash_.exchange(nullptr);
+}
+
+void Chain::init(float fs, int maxBlock) {
+    fs_ = fs;
+    maxBlock_ = std::max(256, maxBlock);
+    mono_.assign(maxBlock_, 0.0f);
+    const float hi = fs * Oversampler4x::kFactor;
+    gate_.init(fs);
+    os_.reset();
+    drive_.init(hi);
+    pre_.init(hi);
+    power_.init(fs);
+    delay_.init(fs);
+    reverb_.init(fs);
+    inGain_.init(fs, 20, dbToGain(param(kInputGain)));
+    master_.init(fs, 20, dbToGain(param(kMaster)));
+    ampVol_.init(fs, 20, 1);
+    revMix_.init(fs, 30, 0);
+    for (int t = 0; t < 3; ++t) builtInIr_[t] = makeCabIr(t, fs);
+    dirty_ = true;
+    cabLoaded_ = -1;
+    if (nam_) nam_->Reset(fs, maxBlock_);
+}
+
+std::string Chain::loadNam(const std::string& path, std::string& nameOut) {
+    collectGarbage();
+    std::unique_ptr<nam::DSP> model;
+    try {
+        model = nam::get_dsp(std::filesystem::path(path));
+    } catch (const std::exception& e) {
+        return std::string("This file isn't a model AmpForge can open (") + e.what() + ").";
+    } catch (...) {
+        return "This file isn't a model AmpForge can open.";
+    }
+    if (!model) return "This file isn't a model AmpForge can open.";
+    const double expected = model->GetExpectedSampleRate();
+    if (expected > 0 && std::fabs(expected - fs_) > 1 && !model->SupportsArbitrarySampleRate())
+        nameOut = "Recorded at " + std::to_string(int(expected)) + " Hz; may sound slightly off.";
+    model->Reset(fs_, maxBlock_);
+    // Match loudness to the built-in amps.
+    float out = 1;
+    {
+        // Loudness tags vary between capture tools, so measure with a burst of noise at guitar level.
+        uint32_t seed = 12345;
+        std::vector<float> buf(maxBlock_);
+        double sum = 0;
+        int count = 0;
+        for (int done = 0; done < int(fs_); done += maxBlock_) {
+            for (float& v : buf) { seed = seed * 1664525u + 1013904223u; v = (int32_t(seed) / 2147483648.0f) * 0.1f; }
+            float* io[1] = {buf.data()};
+            model->process(io, io, maxBlock_);
+            if (done > fs_ / 4) for (float v : buf) { sum += double(v) * v; ++count; }
+        }
+        const float rms = count ? float(std::sqrt(sum / count)) : 0.0f;
+        if (rms > 1e-6f) out = clampf(0.35f / rms, 0.03f, 30.0f);
+        model->Reset(fs_, maxBlock_);
+    }
+    namOutGainNext_.store(out);
+    namUnload_.store(false);
+    delete namNext_.exchange(model.release());
+    return "";
+}
+
+void Chain::unloadNam() { delete namNext_.exchange(nullptr); namUnload_.store(true); }
+
+void Chain::setCustomIr(std::vector<float> ir) {
+    collectGarbage();
+    delete irNext_.exchange(new std::vector<float>(std::move(ir)));
+}
+
+void Chain::collectGarbage() {
+    delete namTrash_.exchange(nullptr);
+    delete irTrash_.exchange(nullptr);
+}
+
+void Chain::applyParams() {
+    // Hand-offs from the loader thread.
+    // Never free memory here: old objects go to a trash slot the UI thread empties.
+    if (namTrash_.load() == nullptr) {
+        if (nam::DSP* next = namNext_.exchange(nullptr)) {
+            namTrash_.store(nam_);
+            nam_ = next;
+            namOutGain_ = namOutGainNext_.load();
+        } else if (namUnload_.exchange(false) && nam_) {
+            namTrash_.store(nam_);
+            nam_ = nullptr;
+        }
+    }
+    if (irTrash_.load() == nullptr) {
+        if (std::vector<float>* ir = irNext_.exchange(nullptr)) {
+            irTrash_.store(custom_);
+            custom_ = ir;
+            if (int(param(kCabType)) == 3) cabLoaded_ = -1;
+        }
+    }
+
+    float p[kParamCount];
+    for (int i = 0; i < kParamCount; ++i) p[i] = param(i);
+    auto changed = [&](std::initializer_list<int> ids) {
+        bool c = false;
+        for (int id : ids) if (dirty_ || p[id] != applied_[id]) c = true;
+        return c;
+    };
+    if (changed({kGateThreshold})) gate_.setThreshold(p[kGateThreshold]);
+    if (changed({kDriveGain})) drive_.setDrive(p[kDriveGain]);
+    if (changed({kDriveTone})) drive_.setTone(p[kDriveTone]);
+    if (changed({kDriveLevel})) drive_.setLevel(p[kDriveLevel]);
+    if (changed({kAmpModel})) {
+        int v = int(p[kAmpModel]);
+        if (v != kNam) { pre_.setVoice(v); pre_.reset(); }
+    }
+    if (changed({kAmpGain, kAmpModel})) pre_.setGain(p[kAmpGain]);
+    if (changed({kBass, kMid, kTreble, kPresence})) power_.set(p[kBass], p[kMid], p[kTreble], p[kPresence]);
+    if (changed({kReverbSize, kReverbDamp})) reverb_.set(p[kReverbSize] / 10, p[kReverbDamp] / 10);
+    int cab = int(p[kCabType]);
+    if (cab != cabLoaded_) {
+        if (cab >= 0 && cab < 3) cab_.setIr(builtInIr_[cab]);
+        else if (cab == 3 && custom_) cab_.setIr(*custom_);
+        else cab_.setIr(builtInIr_[2]);
+        cabLoaded_ = cab;
+    }
+    for (int i = 0; i < kParamCount; ++i) applied_[i] = p[i];
+    dirty_ = false;
+}
+
+void Chain::process(const float* in, float* out, int frames) {
+    applyParams();
+    for (int off = 0; off < frames; off += maxBlock_) {
+        int n = std::min(maxBlock_, frames - off);
+        processChunk(in + off, out + off * 2, n);
+    }
+}
+
+void Chain::processChunk(const float* in, float* out, int n) {
+    const float* p = applied_;
+    const bool gateOn = p[kGateOn] > 0.5f, driveOn = p[kDriveOn] > 0.5f, ampOn = p[kAmpOn] > 0.5f;
+    const int model = int(p[kAmpModel]);
+    const bool useNam = ampOn && model == kNam && nam_ != nullptr;
+    const bool builtIn = ampOn && model != kNam;
+    const float inGainT = dbToGain(p[kInputGain]);
+    float peakIn = 0, peakOut = 0;
+
+    // Stage 1: input, gate, oversampled clipping.
+    float hi[Oversampler4x::kFactor];
+    for (int i = 0; i < n; ++i) {
+        float x = in[i] * inGain_.next(inGainT);
+        peakIn = std::max(peakIn, std::fabs(x));
+        tuner_.push(x);
+        if (gateOn) x = gate_.process(x);
+        if (driveOn || builtIn) {
+            os_.up(x, hi);
+            for (float& s : hi) {
+                if (driveOn) s = drive_.process(s);
+                if (builtIn) s = pre_.process(s);
+            }
+            x = os_.down(hi);
+        }
+        mono_[i] = x;
+    }
+
+    // Stage 2: neural amp model, block-based.
+    if (useNam) {
+        const float g = dbToGain((p[kAmpGain] - 5) * 2.4f);  // knob 5 = unity, +/-12 dB
+        for (int i = 0; i < n; ++i) mono_[i] *= g;
+        float* ioIn[1] = {mono_.data()};
+        float* ioOut[1] = {mono_.data()};
+        nam_->process(ioIn, ioOut, n);
+        for (int i = 0; i < n; ++i) mono_[i] *= namOutGain_;
+    }
+
+    // Stage 3: tone stack, cab, time effects, output.
+    const bool cabOn = p[kCabOn] > 0.5f, delayOn = p[kDelayOn] > 0.5f, revOn = p[kReverbOn] > 0.5f;
+    const float volT = ampOn ? dbToGain(-24 + p[kAmpVolume] * 3) * 2.0f : 1.0f;
+    const float masterT = p[kMute] > 0.5f ? 0.0f : dbToGain(p[kMaster]);
+    const float fb = clampf(p[kDelayFeedback] / 10.0f * 0.9f, 0, 0.9f), dMix = p[kDelayMix] / 10.0f;
+    const float rMixT = revOn ? p[kReverbMix] / 10.0f : 0.0f;
+    const float powerDrive = model == kClean ? 0.8f : 1.4f;
+    for (int i = 0; i < n; ++i) {
+        float x = mono_[i];
+        if (ampOn) {
+            x = useNam ? power_.toneOnly(x) : (builtIn ? power_.process(x, powerDrive) : x);
+            x *= ampVol_.next(volT);
+        }
+        if (cabOn) x = cab_.process(x);
+        if (delayOn) x = delay_.process(x, p[kDelayTime], fb, dMix);
+        float l = x, r = x;
+        float rm = revMix_.next(rMixT);
+        if (rm > 0.0005f) {
+            float rl, rr;
+            reverb_.process(x, rl, rr);
+            l += rl * rm * 3;
+            r += rr * rm * 3;
+        }
+        float m = master_.next(masterT);
+        l = safetyLimit(l * m);
+        r = safetyLimit(r * m);
+        if (!std::isfinite(l) || !std::isfinite(r)) { l = r = 0; }
+        peakOut = std::max(peakOut, std::max(std::fabs(l), std::fabs(r)));
+        out[2 * i] = l;
+        out[2 * i + 1] = r;
+    }
+    inPeak.store(std::max(peakIn, inPeak.load(std::memory_order_relaxed) * 0.9f), std::memory_order_relaxed);
+    outPeak.store(std::max(peakOut, outPeak.load(std::memory_order_relaxed) * 0.9f), std::memory_order_relaxed);
+}
+
+}  // namespace af
