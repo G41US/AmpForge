@@ -143,7 +143,10 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
 
         val model = Rig[P.AMP_MODEL].toInt()
         Pedal("Amp", ampSubtitle(model), C.orange, Icons.power, P.AMP_ON) {
-            Segmented(listOf("Clean", "Crunch", "Lead", "Metal", "Neural"), model, { Rig.set(P.AMP_MODEL, it.toFloat()) })
+            Segmented(listOf("Clean", "Crunch", "Lead", "Metal", "Neural"), model, {
+                Rig.set(P.AMP_MODEL, it.toFloat())
+                if (it == P.MODEL_NEURAL && Rig.modelName == null) picker = "models"
+            })
             if (model == P.MODEL_NEURAL) {
                 Spacer(Modifier.height(10.dp))
                 Row(

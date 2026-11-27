@@ -44,8 +44,9 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: sh .github/shots.sh
       - name: Publish to the screenshots branch
+        if: always()
         run: |
-          cd shots
+          mkdir -p shots && cd shots && touch log.txt
           git init -q -b screenshots
           git config user.name "G41US"
           git config user.email "G41US@users.noreply.github.com"
