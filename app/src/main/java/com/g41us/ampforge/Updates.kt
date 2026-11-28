@@ -33,8 +33,33 @@ object Updates {
         setRequestProperty("User-Agent", "AmpForge-Android/${BuildConfig.VERSION_NAME}")
     }
 
+    private const val LATEST_PAGE = "https://github.com/G41US/AmpForge/releases/latest"
+
     /** Blocking. Returns the newest release, or null when this build is already the latest. */
     fun latest(): UpdateInfo? {
+        // The github.com redirect has no rate limit, unlike the API (60 calls/hour per IP, which
+        // shared mobile-network IPs use up). Fall back to the API only if the redirect fails.
+        try {
+            val conn = (URL(LATEST_PAGE).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                instanceFollowRedirects = false
+                requestMethod = "HEAD"
+                setRequestProperty("User-Agent", "AmpForge-Android/${BuildConfig.VERSION_NAME}")
+            }
+            try {
+                val location = conn.getHeaderField("Location").orEmpty()
+                val tag = location.substringAfter("/releases/tag/", "").removePrefix("v")
+                if (conn.responseCode in 300..399 && tag.isNotEmpty()) {
+                    return if (isNewer(tag, BuildConfig.VERSION_NAME))
+                        UpdateInfo(tag, "${DOWNLOADS}v$tag/AmpForge.apk") else null
+                }
+            } finally { conn.disconnect() }
+        } catch (_: IOException) { /* try the API below */ }
+        return latestFromApi()
+    }
+
+    private fun latestFromApi(): UpdateInfo? {
         val conn = open(API)
         try {
             val code = conn.responseCode
