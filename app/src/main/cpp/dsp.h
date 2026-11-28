@@ -235,7 +235,7 @@ public:
         float low = l2_.process(l1_.process(x));
         float high = x - low;
         // key 1 = loud attack (keep all highs), key 0 = tail at the gate (cut fully)
-        float k = std::sqrt(clampf(key, 0, 1));
+        float k = 0.35f + 0.65f * std::sqrt(clampf(key, 0, 1));
         float g = smooth_.next(maxCut_ + (1 - maxCut_) * k);
         return low + high * g;
     }
@@ -253,10 +253,10 @@ public:
     void init(float fs) {
         fs_ = fs;
         envAtt_ = std::exp(-1.0f / (fs * 0.0005f));
-        envRel_ = std::exp(-1.0f / (fs * 0.05f));
+        envRel_ = std::exp(-1.0f / (fs * 0.12f));
         gainAtt_ = std::exp(-1.0f / (fs * 0.001f));
-        gainRel_ = std::exp(-1.0f / (fs * 0.08f));
-        holdSamples_ = int(fs * 0.02f);
+        gainRel_ = std::exp(-1.0f / (fs * 0.22f));
+        holdSamples_ = int(fs * 0.09f);
         msCoef_ = std::exp(-1.0f / (fs * 0.1f));
         rise_ = std::pow(10.0f, 3.0f / 20.0f / fs);
     }
