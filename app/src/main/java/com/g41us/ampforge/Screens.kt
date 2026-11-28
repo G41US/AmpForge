@@ -2,6 +2,9 @@ package com.g41us.ampforge
 
 import android.content.Intent
 import android.net.Uri
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebChromeClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -28,6 +31,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.onDispose
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,9 +42,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.Slider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -752,80 +757,100 @@ private fun UpdateRow() {
     })
 }
 
-/** Multi-stem practice player: import separate drums, bass and guitar parts for each song. */
-@OptIn(ExperimentalMaterial3Api::class)
+
+/** Search YouTube for a requested song and guitar-practice arrangement; playback stays in YouTube's standard player. */
 @Composable
-fun TracksScreen(pad: PaddingValues) {
+fun BackingTrackSearchScreen(pad: PaddingValues) {
     val ctx = LocalContext.current
-    var title by rememberSaveable { mutableStateOf("") }
-    var importPart by remember { mutableStateOf<TrackPart?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val part = importPart
-        if (uri != null && part != null && TrackStudio.selectedSong.isNotBlank()) TrackStudio.assign(TrackStudio.selectedSong, part, uri)
-        importPart = null
+    var song by rememberSaveable { mutableStateOf("") }
+    var part by rememberSaveable { mutableIntStateOf(0) }
+    var searchUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    val options = listOf(
+        "Backing track",
+        "No guitar",
+        "Rhythm guitar",
+        "Lead guitar",
+        "Solo / lead",
+        "Bass + drums",
+    )
+    val terms = listOf(
+        "guitar backing track",
+        "backing track no guitar",
+        "rhythm guitar backing track",
+        "lead guitar backing track",
+        "guitar solo backing track",
+        "bass drums backing track",
+    )
+    val webView = remember(ctx) {
+        WebView(ctx).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = true
+            webChromeClient = WebChromeClient()
+            webViewClient = WebViewClient()
+        }
     }
-    val knownSongs = remember { (Rig.songPresets.map { it.name } + TrackStudio.songs.map { it.title }).distinct() }
+    DisposableEffect(webView) {
+        onDispose {
+            webView.stopLoading()
+            webView.destroy()
+        }
+    }
     ScreenColumn(pad) {
-        LargeTitle("Backing Tracks", TrackStudio.selectedSong.ifBlank { "Practice with stems" })
-        Text("Build a song mix from separate audio files. Import drums, bass and guitar parts; enabled stems play together and loop for practice.",
-            color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
+        LargeTitle("Backing Tracks", "Search any song")
+        Text(
+            "Enter a song and choose the guitar part or backing arrangement. AmpForge searches for it automatically; choose a result and play it in the standard YouTube player.",
+            color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
+        )
         Card {
             Column(Modifier.padding(14.dp)) {
-                Text("Add a song", color = C.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BasicTextField(title, { title = it.take(80) }, singleLine = true,
-                        textStyle = TextStyle(color = C.label, fontSize = 15.sp), cursorBrush = SolidColor(C.orange),
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(C.card2).padding(12.dp),
-                        decorationBox = { inner -> if (title.isEmpty()) Text("Song title", color = C.tertiary); inner() })
-                    Spacer(Modifier.width(8.dp))
-                    PillButton("Add", { if (title.isNotBlank()) { TrackStudio.song(title.trim()); title = "" } }, filled = true)
+                BasicTextField(
+                    song, { song = it.take(120) }, singleLine = true,
+                    textStyle = TextStyle(color = C.label, fontSize = 16.sp),
+                    cursorBrush = SolidColor(C.orange),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card2).padding(12.dp),
+                    decorationBox = { inner ->
+                        if (song.isEmpty()) Text("Song title and artist", color = C.tertiary, fontSize = 16.sp)
+                        inner()
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    options.forEachIndexed { index, label ->
+                        PillButton(label, { part = index }, tint = C.orange, filled = part == index)
+                    }
                 }
+                Spacer(Modifier.height(12.dp))
+                PillButton(
+                    "Search backing tracks",
+                    {
+                        if (song.isNotBlank()) {
+                            val query = "${song.trim()} ${terms[part]}"
+                            searchUrl = Uri.parse("https://www.youtube.com/results")
+                                .buildUpon().appendQueryParameter("search_query", query).build().toString()
+                        }
+                    },
+                    filled = true, icon = Icons.presets,
+                )
             }
         }
         Spacer(Modifier.height(12.dp))
-        SectionHeader("Choose song", "Select a song to load its parts")
-        Card {
-            Column {
-                (knownSongs + TrackStudio.songs.map { it.title }).distinct().forEachIndexed { i, name ->
-                    ListRow(name, if (TrackStudio.songs.any { it.title == name }) "Track library" else "Song tone preset",
-                        divider = i < knownSongs.size - 1, onClick = { TrackStudio.song(name); TrackStudio.selectedSong = name })
-                }
-            }
-        }
-        if (TrackStudio.selectedSong.isNotBlank()) {
-            Spacer(Modifier.height(14.dp))
-            SectionHeader("Song parts", "Import a file for each layer")
-            Card {
-                Column {
-                    TrackPart.values().forEachIndexed { i, part ->
-                        val stem = TrackStudio.song(TrackStudio.selectedSong).stems[i]
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(part.label, color = C.label, fontSize = 15.sp)
-                                Text(stem.uri?.let { Uri.parse(it).lastPathSegment ?: "Imported audio" } ?: "No audio assigned",
-                                    color = C.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            if (stem.uri != null) {
-                                Toggle(stem.enabled, { TrackStudio.toggle(TrackStudio.selectedSong, part, it) }, tint = C.green)
-                                Spacer(Modifier.width(6.dp))
-                                Slider(value = stem.volume, onValueChange = { TrackStudio.volume(TrackStudio.selectedSong, part, it) },
-                                    modifier = Modifier.width(76.dp), enabled = stem.enabled)
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            PillButton("Import", { importPart = part; picker.launch(arrayOf("audio/*")) }, tint = C.blue)
-                        }
-                        if (i < TrackPart.values().lastIndex) Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(0.5.dp).background(C.sep))
+        if (searchUrl != null) {
+            Text("Search results", color = C.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(vertical = 8.dp))
+            AndroidView(
+                factory = { webView },
+                modifier = Modifier.fillMaxWidth().height(560.dp),
+                update = { view ->
+                    val url = searchUrl
+                    if (url != null && view.tag != url) {
+                        view.tag = url
+                        view.loadUrl(url)
                     }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton(if (TrackStudio.playing) "Stop mix" else "Play mix", { if (TrackStudio.playing) TrackStudio.stop() else TrackStudio.play() },
-                    filled = true, tint = C.orange)
-                PillButton("Stop", { TrackStudio.stop() }, tint = C.secondary)
-            }
-            Text("Tip: use isolated stems from a backing-track source for the best practice mix. This player doesn't bundle copyrighted song recordings.",
-                color = C.tertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+                },
+            )
+            Text("Results and playback are served by YouTube. The video player stays visible and uses its normal controls and ads.",
+                color = C.tertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
