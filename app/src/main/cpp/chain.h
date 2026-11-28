@@ -65,6 +65,8 @@ private:
     NoiseGate gate_;
     HumCut hum_;
     Dehiss dehiss_;
+    FizzControl fizz_;
+    std::vector<float> gateGain_, gateKey_;
 public:
     // Noise learning: UI starts it, audio thread measures the loudest idle input.
     void learnNoise() { learnMax_.store(0); learnLeft_.store(int(fs_ * 2)); }

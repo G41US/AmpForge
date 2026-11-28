@@ -160,50 +160,91 @@ private:
 };
 
 // ---------------------------------------------------------------- De-hiss
-// Runs on the dry guitar before the amp. Splits off everything above ~1.6 kHz and turns it down whenever it is near the noise floor.
-// The floor is tracked automatically (slow-rising minimum), so it adapts to any interface.
+// Runs on the dry guitar before the amp. Splits off a mid band (700 Hz - 2.5 kHz) and a high band
+// (above 2.5 kHz) and turns each down whenever it sits near its own noise floor, so hiss under a
+// ringing note or a light string touch is pushed down while the note's body stays untouched.
+// Floors are tracked automatically (slow-rising minimum), capped so bright playing never counts as hiss.
 class Dehiss {
 public:
     void init(float fs) {
         fs_ = fs;
-        lp1_.lowpass(fs, 1600, 0.5f); lp2_.lowpass(fs, 1600, 0.5f);
-        att_ = std::exp(-1.0f / (fs * 0.002f));
-        rel_ = std::exp(-1.0f / (fs * 0.06f));
-        gAtt_ = std::exp(-1.0f / (fs * 0.003f));
-        gRel_ = std::exp(-1.0f / (fs * 0.04f));
-        rise_ = std::pow(10.0f, 3.0f / 20.0f / fs);  // floor may rise 3 dB per second
-        msCoef_ = std::exp(-1.0f / (fs * 0.1f));
-        floor_ = 1e-2f;
-        ms_ = 1e-4f;
+        a1_.lowpass(fs, 700, 0.5f); a2_.lowpass(fs, 700, 0.5f);
+        b1_.lowpass(fs, 2500, 0.5f); b2_.lowpass(fs, 2500, 0.5f);
+        band_[0].init(fs, 0.00251f);  // mid cap -52 dBFS
+        band_[1].init(fs, 0.00178f);  // high cap -55 dBFS
     }
-    void setAmount(float a) { amount_ = clampf(a / 10.0f, 0, 1); }
+    void setAmount(float a) {
+        amount_ = clampf(a / 10.0f, 0, 1);
+        band_[0].maxCut = dbToGain(-16 * amount_);
+        band_[1].maxCut = dbToGain(-26 * amount_);
+        band_[0].k = band_[1].k = 3.0f + 8.0f * amount_;
+    }
     inline float process(float x) {
         if (amount_ <= 0) return x;
-        float low = lp2_.process(lp1_.process(x));
-        float high = x - low;
-        float a = std::fabs(high);
-        env_ = a > env_ ? a + att_ * (env_ - a) : a + rel_ * (env_ - a);
-        ms_ = high * high + msCoef_ * (ms_ - high * high);
-        float rms = std::sqrt(ms_);
-        // Capped at -55 dBFS so bright playing is never mistaken for hiss.
-        floor_ = std::max(1e-6f, std::min({floor_ * rise_, std::max(rms, 1e-6f), 0.00178f}));
-        float thr = floor_ * (3.0f + 8.0f * amount_);
-        float target = 1.0f;
-        if (env_ < thr) {
-            float r = env_ / thr;            // 0..1
-            target = r * r * r;              // 1:4 downward expansion
-            target = std::max(target, 1.0f - 0.9f * amount_);  // never fully remove highs
-        }
-        gain_ = target < gain_ ? target + gAtt_ * (gain_ - target) : target + gRel_ * (gain_ - target);
-        return low + high * gain_;
+        float low = a2_.process(a1_.process(x));
+        float rest = x - low;
+        float mid = b2_.process(b1_.process(rest));
+        float high = rest - mid;
+        return low + band_[0].process(mid) + band_[1].process(high);
     }
-    void reset() { lp1_.reset(); lp2_.reset(); env_ = 0; gain_ = 1; ms_ = 1e-4f; floor_ = 1e-2f; }
-    float floor() const { return floor_; }
+    void reset() { a1_.reset(); a2_.reset(); b1_.reset(); b2_.reset(); band_[0].reset(); band_[1].reset(); }
 
 private:
-    float fs_ = 48000, amount_ = 0.6f, env_ = 0, gain_ = 1, floor_ = 1e-4f;
-    float att_ = 0, rel_ = 0, gAtt_ = 0, gRel_ = 0, rise_ = 1, msCoef_ = 0.99f, ms_ = 0;
-    Biquad lp1_, lp2_;
+    struct Band {
+        float att = 0, rel = 0, gAtt = 0, gRel = 0, rise = 1, msCoef = 0.99f, cap = 0.002f;
+        float env = 0, ms = 1e-4f, floor = 1e-2f, gain = 1, maxCut = 0.3f, k = 8;
+        void init(float fs, float capLevel) {
+            cap = capLevel;
+            att = std::exp(-1.0f / (fs * 0.002f));
+            rel = std::exp(-1.0f / (fs * 0.06f));
+            gAtt = std::exp(-1.0f / (fs * 0.003f));
+            gRel = std::exp(-1.0f / (fs * 0.05f));
+            rise = std::pow(10.0f, 3.0f / 20.0f / fs);
+            msCoef = std::exp(-1.0f / (fs * 0.1f));
+            reset();
+        }
+        void reset() { env = 0; ms = 1e-4f; floor = 1e-2f; gain = 1; }
+        inline float process(float x) {
+            float a = std::fabs(x);
+            env = a > env ? a + att * (env - a) : a + rel * (env - a);
+            ms = x * x + msCoef * (ms - x * x);
+            floor = std::max(1e-6f, std::min({floor * rise, std::sqrt(ms), cap}));
+            float thr = floor * k;
+            float target = 1.0f;
+            if (env < thr) { float r = env / thr; target = std::max(r * r * r, maxCut); }
+            gain = target < gain ? target + gAtt * (gain - target) : target + gRel * (gain - target);
+            return x * gain;
+        }
+    };
+    float fs_ = 48000, amount_ = 0.6f;
+    Biquad a1_, a2_, b1_, b2_;
+    Band band_[2];
+};
+
+// ---------------------------------------------------------------- Fizz control (after the amp)
+// High gain turns the input's hiss into fizz that grows as a note dies away. The real harmonics fade
+// with the note, so the highs are turned down as the input level falls, guided by the gate's key level.
+class FizzControl {
+public:
+    void init(float fs) {
+        l1_.lowpass(fs, 3200, 0.5f); l2_.lowpass(fs, 3200, 0.5f);
+        smooth_.init(fs, 15, 1);
+    }
+    void setAmount(float a) { maxCut_ = dbToGain(-24 * clampf(a / 10.0f, 0, 1)); }
+    inline float process(float x, float key) {
+        float low = l2_.process(l1_.process(x));
+        float high = x - low;
+        // key 1 = loud attack (keep all highs), key 0 = tail at the gate (cut fully)
+        float k = std::sqrt(clampf(key, 0, 1));
+        float g = smooth_.next(maxCut_ + (1 - maxCut_) * k);
+        return low + high * g;
+    }
+    void reset() { l1_.reset(); l2_.reset(); }
+
+private:
+    Biquad l1_, l2_;
+    Smoother smooth_;
+    float maxCut_ = 0.1f;
 };
 
 // ---------------------------------------------------------------- Noise gate
@@ -215,7 +256,7 @@ public:
         envRel_ = std::exp(-1.0f / (fs * 0.05f));
         gainAtt_ = std::exp(-1.0f / (fs * 0.001f));
         gainRel_ = std::exp(-1.0f / (fs * 0.08f));
-        holdSamples_ = int(fs * 0.04f);
+        holdSamples_ = int(fs * 0.02f);
         msCoef_ = std::exp(-1.0f / (fs * 0.1f));
         rise_ = std::pow(10.0f, 3.0f / 20.0f / fs);
     }
@@ -229,11 +270,21 @@ public:
         floor_ = std::max(1e-7f, std::min({floor_ * rise_, std::sqrt(ms_), 0.00316f}));
         open_ = std::max(userOpen_, floor_ * 4.0f);   // ~12 dB above the noise
         close_ = open_ * 0.5f;
-        if (env_ > open_) { isOpen_ = true; hold_ = holdSamples_; }
-        else if (env_ < close_) { if (hold_ > 0) --hold_; else isOpen_ = false; }
-        float target = isOpen_ ? 1.0f : 0.0f;
+        // Soft knee: full level above the threshold, then a steep fade (1:4) as a note dies away,
+        // so ringing tails and light touches sink into silence instead of switching on the hiss.
+        float target;
+        if (env_ >= open_) { target = 1.0f; hold_ = holdSamples_; }
+        else if (hold_ > 0) { --hold_; target = gain_; }
+        else if (env_ <= close_) target = 0.0f;
+        else { float r = (env_ - close_) / (open_ - close_); target = r * r * r; }
         gain_ = target > gain_ ? target + gainAtt_ * (gain_ - target) : target + gainRel_ * (gain_ - target);
         return x * gain_;
+    }
+    float gain() const { return gain_; }
+    // How far the input sits above the gate, 0 at the threshold, 1 at 20 dB above it.
+    float keyLevel() const {
+        if (env_ <= open_) return 0.0f;
+        return clampf(std::log10(env_ / open_) / 1.0f, 0.0f, 1.0f);
     }
     void reset() { env_ = 0; gain_ = 0; isOpen_ = false; hold_ = 0; ms_ = 1e-4f; floor_ = 1e-2f; }
     float floorDb() const { return 20 * std::log10(floor_); }

@@ -45,6 +45,9 @@ void Chain::init(float fs, int maxBlock) {
     gate_.init(fs);
     hum_.init(fs);
     dehiss_.init(fs);
+    fizz_.init(fs);
+    gateGain_.assign(maxBlock_, 1.0f);
+    gateKey_.assign(maxBlock_, 1.0f);
     os_.reset();
     drive_.init(hi);
     pre_.init(hi);
@@ -143,7 +146,7 @@ void Chain::applyParams() {
         return c;
     };
     if (changed({kGateThreshold})) gate_.setThreshold(p[kGateThreshold]);
-    if (changed({kDehiss})) dehiss_.setAmount(p[kDehiss]);
+    if (changed({kDehiss})) { dehiss_.setAmount(p[kDehiss]); fizz_.setAmount(p[kDehiss]); }
     if (changed({kHumCut}) && p[kHumCut] > 0.5f) { hum_.set(p[kHumCut] > 1.5f ? 60 : 50); hum_.reset(); }
     if (changed({kDriveGain})) drive_.setDrive(p[kDriveGain]);
     if (changed({kDriveTone})) drive_.setTone(p[kDriveTone]);
@@ -195,7 +198,14 @@ void Chain::processChunk(const float* in, float* out, int n) {
         tuner_.push(x);
         if (learn > 0) { learnMax = std::max(learnMax, std::fabs(x)); --learn; }
         x = dehiss_.process(x);
-        if (gateOn) x = gate_.process(x);
+        if (gateOn) {
+            x = gate_.process(x);
+            gateGain_[i] = gate_.gain();
+            gateKey_[i] = gate_.keyLevel();
+        } else {
+            gateGain_[i] = 1.0f;
+            gateKey_[i] = 1.0f;
+        }
         if (driveOn || builtIn) {
             os_.up(x, hi);
             for (float& s : hi) {
@@ -236,6 +246,9 @@ void Chain::processChunk(const float* in, float* out, int n) {
             x *= ampVol_.next(volT);
         }
         if (cabOn) x = cab_.process(x);
+        // Gate again after the amp: amp compression would otherwise hold the hissy tail up.
+        x *= gateGain_[i];
+        if (p[kDehiss] > 0.05f && (driveOn || model != kClean || useNam)) x = fizz_.process(x, gateKey_[i]);
         float l = x, r = x;
         if (chorusOn) chorus_.process(x, 0.2f + p[kChorusRate] * 0.5f, p[kChorusDepth] / 10.0f, p[kChorusMix] / 10.0f, l, r);
         if (delayOn) {
