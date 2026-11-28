@@ -137,7 +137,6 @@ object Rig {
         song("Under the Bridge", "Red Hot Chili Peppers", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4.5f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 4f, P.CHORUS_MIX to 3f, P.CAB_TYPE to 0f, P.REV_MIX to 3f),
         song("Wonderwall", "Oasis", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 3.5f, P.TREBLE to 7f, P.CAB_TYPE to 0f, P.REV_MIX to 2f),
         song("Johnny B. Goode", "Chuck Berry", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 4.5f, P.TREBLE to 6.5f, P.CAB_TYPE to 0f, P.REV_MIX to 3f),
-    )
 
         song("Wish You Were Here", "Pink Floyd", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 5f, P.TREBLE to 6f, P.CAB_TYPE to 1f, P.REV_MIX to 3f),
         song("Another Brick in the Wall (solo)", "Pink Floyd", P.AMP_MODEL to LEAD, P.AMP_GAIN to 6.5f, P.MID to 7f, P.DELAY_ON to 1f, P.DELAY_TIME to 420f, P.DELAY_MIX to 2.5f, P.REV_MIX to 3f),
@@ -446,6 +445,8 @@ object Rig {
         song("Levitating", "Dua Lipa", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4.5f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 3f, P.CHORUS_MIX to 2f),
         song("Don't Start Now", "Dua Lipa", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4.5f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 3f, P.CHORUS_MIX to 2f),
         song("Seven Nation Army (solo tone)", "The White Stripes", P.AMP_MODEL to LEAD, P.AMP_GAIN to 7f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 5f, P.MID to 6f, P.CAB_TYPE to 2f),
+    )
+
     val stylePresets: List<Preset> = listOf(
         style("Glass Clean", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.TREBLE to 6.5f, P.PRESENCE to 6f, P.CAB_TYPE to 0f, P.REV_MIX to 3f, P.REV_SIZE to 6f),
         style("Highlife Sparkle", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.TREBLE to 7f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 4f, P.CHORUS_MIX to 3f, P.CAB_TYPE to 0f, P.REV_MIX to 2f),
