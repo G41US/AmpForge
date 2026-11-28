@@ -89,7 +89,7 @@ object PermissionGate { var check: () -> Boolean = { true } }
 
 private data class Tab(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
-private val TABS = listOf(Tab("Rig", Icons.rig), Tab("Tuner", Icons.tuner), Tab("Presets", Icons.presets), Tab("Settings", Icons.settings))
+private val TABS = listOf(Tab("Rig", Icons.rig), Tab("Tuner", Icons.tuner), Tab("Presets", Icons.presets), Tab("Tracks", Icons.presets), Tab("Settings", Icons.settings))
 
 @Composable
 fun App(ensurePermission: () -> Boolean) {
