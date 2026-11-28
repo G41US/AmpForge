@@ -23,6 +23,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -67,6 +73,10 @@ import kotlin.math.sin
 
 /** Live readings from the engine, refreshed by the poll loop in MainActivity. */
 class Readings {
+    var loopState by mutableStateOf(0)
+    var loopPos by mutableStateOf(0f)
+    var loopLen by mutableStateOf(0f)
+    var loopUndo by mutableStateOf(false)
     var hz by mutableStateOf(0f)
     var level by mutableStateOf(0f)
     var inPeak by mutableStateOf(0f)
@@ -112,100 +122,138 @@ fun PowerButton() {
 
 // ============================================================================ Rig
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun RigScreen(pad: PaddingValues, r: Readings) {
     var picker by remember { mutableStateOf<String?>(null) }
+    var pedal by rememberSaveable { mutableIntStateOf(1) }
     val scope = rememberCoroutineScope()
+    val model = Rig[P.AMP_MODEL].toInt().coerceIn(0, 4)
+    val pager = rememberPagerState(initialPage = model) { AMPS.size }
+    LaunchedEffect(pager.settledPage) {
+        if (pager.settledPage != Rig[P.AMP_MODEL].toInt()) {
+            Rig.set(P.AMP_MODEL, pager.settledPage.toFloat())
+            if (pager.settledPage == P.MODEL_NEURAL && Rig.modelName == null) picker = "models"
+        }
+    }
+    LaunchedEffect(model) { if (pager.currentPage != model && !pager.isScrollInProgress) pager.animateScrollToPage(model) }
+
     ScreenColumn(pad) {
         LargeTitle("AmpForge", Rig.presetName) { PowerButton() }
         Spacer(Modifier.height(12.dp))
         StatusCard(r)
 
-        Pedal("Input & Output", null, C.blue, Icons.cable) {
-            KnobRow {
-                Knob("Input", Rig[P.INPUT_GAIN], { Rig.set(P.INPUT_GAIN, it) }, -12f, 24f, 6f, C.blue, format = { "%+.0f dB".format(it) })
-                Knob("Gate", Rig[P.GATE_THRESH], { Rig.set(P.GATE_THRESH, it) }, -90f, -20f, -62f, C.blue, format = { if (Rig.on(P.GATE_ON)) "%.0f dB".format(it) else "Off" })
-                Knob("Master", Rig[P.MASTER], { Rig.set(P.MASTER, it) }, -40f, 6f, -6f, C.blue, format = { "%+.0f dB".format(it) })
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Noise gate", color = C.label, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                Toggle(Rig.on(P.GATE_ON), { Rig.toggle(P.GATE_ON) })
+        // ---- Amp
+        SectionHeader("Amp", AMPS[model].tagline) { Toggle(Rig.on(P.AMP_ON), { Rig.toggle(P.AMP_ON) }, tint = C.orange) }
+        HorizontalPager(pager, Modifier.fillMaxWidth(), pageSpacing = 16.dp) { page ->
+            val look = AMPS[page]
+            val logo = if (page == P.MODEL_NEURAL) Rig.modelName?.removeSuffix(".nam") ?: "Neural" else look.name
+            AmpView(look, logo, lit = Amp.on, enabled = Rig.on(P.AMP_ON))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            AMPS.forEachIndexed { i, _ ->
+                Box(Modifier.padding(3.dp).size(if (i == pager.currentPage) 8.dp else 6.dp).clip(CircleShape)
+                    .background(if (i == pager.currentPage) C.orange else C.card3))
             }
         }
-
-        Pedal("Overdrive", "Mid-hump boost", C.green, Icons.rig, P.DRIVE_ON) {
-            KnobRow {
-                Knob("Drive", Rig[P.DRIVE_GAIN], { Rig.set(P.DRIVE_GAIN, it) }, default = 4f, accent = C.green)
-                Knob("Tone", Rig[P.DRIVE_TONE], { Rig.set(P.DRIVE_TONE, it) }, accent = C.green)
-                Knob("Level", Rig[P.DRIVE_LEVEL], { Rig.set(P.DRIVE_LEVEL, it) }, default = 6f, accent = C.green)
-            }
-        }
-
-        val model = Rig[P.AMP_MODEL].toInt()
-        Pedal("Amp", ampSubtitle(model), C.orange, Icons.power, P.AMP_ON) {
-            Segmented(listOf("Clean", "Crunch", "Lead", "Metal", "Neural"), model, {
-                Rig.set(P.AMP_MODEL, it.toFloat())
-                if (it == P.MODEL_NEURAL && Rig.modelName == null) picker = "models"
-            })
-            if (model == P.MODEL_NEURAL) {
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.card2).clickable { picker = "models" }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(Rig.modelName?.removeSuffix(".nam") ?: "No model loaded", color = C.label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (Rig.loading) "Loading…" else "NAM capture · tap to change", color = C.secondary, fontSize = 12.sp)
-                    }
-                    Icon(Icons.chevron, null, tint = C.tertiary, modifier = Modifier.size(16.dp))
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            KnobRow {
-                Knob("Gain", Rig[P.AMP_GAIN], { Rig.set(P.AMP_GAIN, it) })
-                Knob("Bass", Rig[P.BASS], { Rig.set(P.BASS, it) })
-                Knob("Mid", Rig[P.MID], { Rig.set(P.MID, it) })
-            }
+        Text(AMPS[pager.currentPage].name + "  ·  swipe for more amps", color = C.secondary, fontSize = 12.sp,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+        if (model == P.MODEL_NEURAL) {
             Spacer(Modifier.height(10.dp))
-            KnobRow {
-                Knob("Treble", Rig[P.TREBLE], { Rig.set(P.TREBLE, it) }, default = 6f)
-                Knob("Presence", Rig[P.PRESENCE], { Rig.set(P.PRESENCE, it) })
-                Knob("Volume", Rig[P.AMP_VOL], { Rig.set(P.AMP_VOL, it) }, default = 6f)
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.card).clickable { picker = "models" }
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconBubble(Icons.folder, C.blue)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(Rig.modelName?.removeSuffix(".nam") ?: "Choose a captured amp", color = C.label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (Rig.loading) "Loading…" else ".nam capture · free on tone3000.com", color = C.secondary, fontSize = 12.sp)
+                }
+                Icon(Icons.chevron, null, tint = C.tertiary, modifier = Modifier.size(16.dp))
             }
         }
 
+        // ---- Cabinet
         val cab = Rig[P.CAB_TYPE].toInt()
-        Pedal("Cabinet", cabSubtitle(cab), C.yellow, Icons.presets, P.CAB_ON) {
-            Segmented(listOf("1×12", "2×12", "4×12", "IR"), cab, {
-                if (it == P.CAB_CUSTOM && Rig.irName == null) picker = "irs" else Rig.set(P.CAB_TYPE, it.toFloat())
-            })
-            if (cab == P.CAB_CUSTOM) {
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.card2).clickable { picker = "irs" }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(Rig.irName?.removeSuffix(".wav") ?: "Choose an IR", color = C.label, fontSize = 15.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Icon(Icons.chevron, null, tint = C.tertiary, modifier = Modifier.size(16.dp))
+        SectionHeader("Cabinet", cabSubtitle(cab)) { Toggle(Rig.on(P.CAB_ON), { Rig.toggle(P.CAB_ON) }, tint = C.yellow) }
+        Card {
+            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf("1×12", "2×12", "4×12", "IR").forEachIndexed { i, label ->
+                    CabView(i, cab == i && Rig.on(P.CAB_ON), if (i == 3) (Rig.irName?.removeSuffix(".wav") ?: "Load IR") else label, {
+                        if (i == P.CAB_CUSTOM && Rig.irName == null) picker = "irs"
+                        else if (i == P.CAB_CUSTOM && cab == P.CAB_CUSTOM) picker = "irs"
+                        else Rig.set(P.CAB_TYPE, i.toFloat())
+                        if (!Rig.on(P.CAB_ON)) Rig.set(P.CAB_ON, 1f)
+                    }, Modifier.weight(1f))
                 }
             }
         }
 
-        Pedal("Delay", "Analog-style echo", C.blue, Icons.rig, P.DELAY_ON) {
-            KnobRow {
-                Knob("Time", Rig[P.DELAY_TIME], { Rig.set(P.DELAY_TIME, it) }, 60f, 1200f, 380f, C.blue, format = { "${it.roundToInt()} ms" })
-                Knob("Repeats", Rig[P.DELAY_FB], { Rig.set(P.DELAY_FB, it) }, default = 3f, accent = C.blue)
-                Knob("Mix", Rig[P.DELAY_MIX], { Rig.set(P.DELAY_MIX, it) }, default = 3f, accent = C.blue)
+        // ---- Pedalboard
+        SectionHeader("Pedalboard", "Tap a footswitch to stomp · tap a pedal to tweak")
+        Row(
+            Modifier.fillMaxWidth().pedalboard().horizontalScroll(rememberScrollState()).padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PEDALS.forEachIndexed { i, look -> Stompbox(look, pedal == i) { pedal = i } }
+        }
+        Spacer(Modifier.height(12.dp))
+        val look = PEDALS[pedal]
+        val tint = look.body.first()
+        Card {
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(look.brand, color = C.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text(look.name.lowercase().replaceFirstChar { it.uppercase() }, color = C.secondary, fontSize = 13.sp)
+                    }
+                    Toggle(Rig.on(look.onParam), { Rig.toggle(look.onParam) }, tint = C.green)
+                }
+                Spacer(Modifier.height(14.dp))
+                KnobRow {
+                    when (look.onParam) {
+                        P.GATE_ON -> {
+                            Knob("Threshold", Rig[P.GATE_THRESH], { Rig.set(P.GATE_THRESH, it) }, -90f, -20f, -62f, tint, format = { "%.0f dB".format(it) })
+                        }
+                        P.DRIVE_ON -> {
+                            Knob("Drive", Rig[P.DRIVE_GAIN], { Rig.set(P.DRIVE_GAIN, it) }, default = 4f, accent = tint)
+                            Knob("Tone", Rig[P.DRIVE_TONE], { Rig.set(P.DRIVE_TONE, it) }, accent = tint)
+                            Knob("Level", Rig[P.DRIVE_LEVEL], { Rig.set(P.DRIVE_LEVEL, it) }, default = 6f, accent = tint)
+                        }
+                        P.CHORUS_ON -> {
+                            Knob("Rate", Rig[P.CHORUS_RATE], { Rig.set(P.CHORUS_RATE, it) }, default = 3f, accent = tint)
+                            Knob("Depth", Rig[P.CHORUS_DEPTH], { Rig.set(P.CHORUS_DEPTH, it) }, accent = tint)
+                            Knob("Mix", Rig[P.CHORUS_MIX], { Rig.set(P.CHORUS_MIX, it) }, accent = tint)
+                        }
+                        P.DELAY_ON -> {
+                            Knob("Time", Rig[P.DELAY_TIME], { Rig.set(P.DELAY_TIME, it) }, 60f, 1200f, 380f, C.blue, format = { "${it.roundToInt()} ms" })
+                            Knob("Repeats", Rig[P.DELAY_FB], { Rig.set(P.DELAY_FB, it) }, default = 3f, accent = C.blue)
+                            Knob("Mix", Rig[P.DELAY_MIX], { Rig.set(P.DELAY_MIX, it) }, default = 3f, accent = C.blue)
+                        }
+                        else -> {
+                            Knob("Size", Rig[P.REV_SIZE], { Rig.set(P.REV_SIZE, it) }, accent = tint)
+                            Knob("Damp", Rig[P.REV_DAMP], { Rig.set(P.REV_DAMP, it) }, default = 4f, accent = tint)
+                            Knob("Mix", Rig[P.REV_MIX], { Rig.set(P.REV_MIX, it) }, default = 2f, accent = tint)
+                        }
+                    }
+                }
             }
         }
 
-        Pedal("Reverb", "Room to hall", Color(0xFFBF5AF2), Icons.rig, P.REV_ON) {
-            KnobRow {
-                Knob("Size", Rig[P.REV_SIZE], { Rig.set(P.REV_SIZE, it) }, accent = Color(0xFFBF5AF2))
-                Knob("Damp", Rig[P.REV_DAMP], { Rig.set(P.REV_DAMP, it) }, default = 4f, accent = Color(0xFFBF5AF2))
-                Knob("Mix", Rig[P.REV_MIX], { Rig.set(P.REV_MIX, it) }, default = 2f, accent = Color(0xFFBF5AF2))
+        // ---- Looper
+        SectionHeader("Looper", looperHint(r.loopState))
+        LooperCard(r)
+
+        // ---- Levels
+        SectionHeader("Levels")
+        Card {
+            Column(Modifier.padding(16.dp)) {
+                KnobRow {
+                    Knob("Input", Rig[P.INPUT_GAIN], { Rig.set(P.INPUT_GAIN, it) }, -12f, 24f, 6f, C.blue, format = { "%+.0f dB".format(it) })
+                    Knob("Master", Rig[P.MASTER], { Rig.set(P.MASTER, it) }, -40f, 6f, -6f, C.blue, format = { "%+.0f dB".format(it) })
+                }
             }
         }
     }
@@ -213,6 +261,60 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
         LibrarySheet(kind, onDismiss = { picker = null }) { name ->
             picker = null
             scope.launch { if (kind == "models") Rig.setModel(name) else Rig.setIr(name) }
+        }
+    }
+}
+
+@Composable
+fun SectionHeader(title: String, subtitle: String? = null, trailing: @Composable (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 10.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = C.label, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            if (subtitle != null) Text(subtitle, color = C.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        trailing?.invoke()
+    }
+}
+
+private fun looperHint(state: Int) = when (state) {
+    0 -> "Tap the circle to record a loop"
+    1 -> "Recording · tap to close the loop"
+    2 -> "Playing · tap to layer more"
+    3 -> "Overdubbing · tap to stop layering"
+    else -> "Stopped · tap to play from the top"
+}
+
+@Composable
+fun LooperCard(r: Readings) {
+    Card {
+        Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            LooperRing(r.loopState, r.loopPos, { Native.looper(1) }) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        when (r.loopState) { 0 -> "REC"; 1 -> "PLAY"; 2 -> "DUB"; 3 -> "PLAY"; else -> "PLAY" },
+                        color = when (r.loopState) { 0 -> C.red; 1, 3 -> C.green; 2 -> C.orange; else -> C.green },
+                        fontSize = 26.sp, fontWeight = FontWeight.Black,
+                    )
+                    Text(if (r.loopLen > 0) "%.1f s".format(r.loopLen) else "up to 60 s", color = C.secondary, fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                PillButton(if (r.loopState == 4) "Play" else "Stop", { Native.looper(2) }, tint = C.label)
+                PillButton("Undo", { Native.looper(3) }, tint = if (r.loopUndo) C.orange else C.tertiary)
+                PillButton("Clear", { Native.looper(4) }, tint = C.red)
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Knob("Loop level", Rig[P.LOOP_LEVEL], { Rig.set(P.LOOP_LEVEL, it) }, default = 7f, accent = C.green, size = 52.dp)
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Footswitch", color = C.label, fontSize = 15.sp)
+                    Text("Volume up = loop, down = stop. Bluetooth page-turner pedals work too.", color = C.secondary, fontSize = 12.sp)
+                }
+                Toggle(Footswitch.enabled, { Footswitch.set(it) })
+            }
+            if (!Amp.on) Text("Turn the amp on to use the looper.", color = C.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         }
     }
 }
@@ -426,8 +528,11 @@ object Tuner { var mute by mutableStateOf(true) }
 @Composable
 fun PresetsScreen(pad: PaddingValues) {
     var naming by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     ScreenColumn(pad) {
-        LargeTitle("Presets") { PillButton("Save", { naming = true }, icon = Icons.plus) }
+        LargeTitle("Presets", Rig.presetName) { PillButton("Save", { naming = true; tab = 2 }, icon = Icons.plus) }
+        Spacer(Modifier.height(12.dp))
+        Segmented(listOf("Songs", "Styles", "Mine"), tab, { tab = it })
         if (naming) {
             var text by remember { mutableStateOf("") }
             Spacer(Modifier.height(12.dp))
@@ -442,40 +547,67 @@ fun PresetsScreen(pad: PaddingValues) {
                 }
             }
         }
-        if (Rig.userPresets.isNotEmpty()) {
-            SectionTitle("My presets")
-            Card {
-                Column {
-                    Rig.userPresets.forEachIndexed { i, p ->
-                        ListRow(p.name, presetSummary(p), divider = i < Rig.userPresets.lastIndex, onClick = { Rig.apply(p) }, trailing = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (p.name == Rig.presetName) Icon(Icons.check, null, tint = C.orange, modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Icon(Icons.trash, "Delete", tint = C.red, modifier = Modifier.size(20.dp).clickable { Rig.deletePreset(p) })
-                            }
-                        })
-                    }
-                }
-            }
-        }
-        SectionTitle("Factory")
-        Card {
+        val list = when (tab) { 0 -> Rig.songPresets; 1 -> Rig.stylePresets; else -> Rig.userPresets }
+        Text(
+            when (tab) {
+                0 -> "Tones matched to famous recordings. Pick one and play along."
+                1 -> "Starting points for every style."
+                else -> if (list.isEmpty()) "Dial in a sound you love, then tap Save." else "Your saved rigs."
+            },
+            color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 8.dp),
+        )
+        if (list.isNotEmpty()) Card {
             Column {
-                Rig.builtInPresets.forEachIndexed { i, p ->
-                    ListRow(p.name, presetSummary(p), divider = i < Rig.builtInPresets.lastIndex, onClick = { Rig.apply(p) }, trailing = {
-                        if (p.name == Rig.presetName) Icon(Icons.check, null, tint = C.orange, modifier = Modifier.size(20.dp))
-                    })
+                list.forEachIndexed { i, p ->
+                    PresetRow(p, i < list.lastIndex)
                 }
             }
         }
     }
 }
 
+@Composable
+private fun PresetRow(p: Preset, divider: Boolean) {
+    val amp = p.values[P.AMP_MODEL].toInt().coerceIn(0, 4)
+    val look = AMPS[amp]
+    val current = p.name == Rig.presetName
+    Column {
+        Row(
+            Modifier.fillMaxWidth().clickable { Rig.apply(p) }.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // iOS-style avatar: amp colours with the preset initials
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(11.dp))
+                    .background(Brush.linearGradient(listOf(look.piping, look.panel.last()))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(initials(p.name), color = if (amp == 1 || amp == 2) Color(0xFF1A1408) else Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(p.name, color = if (current) C.orange else C.label, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(listOfNotNull(p.artist, presetSummary(p)).joinToString(" · "), color = C.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (current) Icon(Icons.check, null, tint = C.orange, modifier = Modifier.size(20.dp))
+            if (!p.builtIn) {
+                Spacer(Modifier.width(12.dp))
+                Icon(Icons.trash, "Delete", tint = C.red, modifier = Modifier.size(20.dp).clickable { Rig.deletePreset(p) })
+            }
+        }
+        if (divider) Box(Modifier.padding(start = 70.dp).fillMaxWidth().height(0.5.dp).background(C.sep))
+    }
+}
+
+private fun initials(name: String) = name.split(" ", "'", "(").filter { it.isNotBlank() && it[0].isLetterOrDigit() }
+    .take(2).joinToString("") { it.take(1).uppercase() }
+
 private fun presetSummary(p: Preset): String {
     val v = p.values
-    val amp = listOf("Clean", "Crunch", "Lead", "Metal", "Neural")[v[P.AMP_MODEL].toInt().coerceIn(0, 4)]
+    val amp = AMPS[v[P.AMP_MODEL].toInt().coerceIn(0, 4)].name
     val fx = buildList {
         if (v[P.DRIVE_ON] > 0.5f) add("Drive")
+        if (v[P.CHORUS_ON] > 0.5f) add("Chorus")
         if (v[P.DELAY_ON] > 0.5f) add("Delay")
         if (v[P.REV_ON] > 0.5f && v[P.REV_MIX] > 0.5f) add("Reverb")
     }

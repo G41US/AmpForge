@@ -16,7 +16,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-data class Preset(val name: String, val values: FloatArray, val model: String? = null, val ir: String? = null, val builtIn: Boolean = false)
+data class Preset(val name: String, val values: FloatArray, val model: String? = null, val ir: String? = null, val builtIn: Boolean = false,
+                  val artist: String? = null, val category: String = "Mine")
 
 /** The current rig: every knob, the loaded neural model and cab IR. Survives restarts. */
 object Rig {
@@ -87,27 +88,70 @@ object Rig {
     }
 
     // ---------------------------------------------------------------- presets
-    val builtInPresets: List<Preset> = listOf(
-        preset("Glass Clean", P.AMP_MODEL to 0f, P.AMP_GAIN to 4f, P.TREBLE to 6.5f, P.PRESENCE to 6f, P.CAB_TYPE to 0f, P.REV_MIX to 3f, P.REV_SIZE to 6f),
-        preset("Classic Crunch"),
-        preset("Blues Breaker", P.AMP_GAIN to 4.5f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 3f, P.DRIVE_TONE to 6f, P.DRIVE_LEVEL to 6.5f, P.CAB_TYPE to 1f, P.MID to 6f),
-        preset("Rock Rhythm", P.AMP_GAIN to 7.5f, P.MID to 6f, P.TREBLE to 6f, P.CAB_TYPE to 2f, P.REV_MIX to 1.5f),
-        preset("Lead Solo", P.AMP_MODEL to 2f, P.AMP_GAIN to 7f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 2f, P.DRIVE_LEVEL to 8f,
+    private const val CLEAN = 0f; private const val CRUNCH = 1f; private const val LEAD = 2f; private const val METAL = 3f
+
+    /** Song tones: our best match for the recorded guitar sound, not official artist presets. */
+    val songPresets: List<Preset> = listOf(
+        song("Back in Black", "AC/DC", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 6.5f, P.MID to 6.5f, P.TREBLE to 6.5f, P.PRESENCE to 6f, P.CAB_TYPE to 2f, P.REV_MIX to 1.5f),
+        song("Thunderstruck", "AC/DC", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 6f, P.MID to 7f, P.TREBLE to 6.5f, P.CAB_TYPE to 2f, P.REV_MIX to 2f),
+        song("Smoke on the Water", "Deep Purple", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 7f, P.MID to 7f, P.TREBLE to 5.5f, P.CAB_TYPE to 2f, P.REV_MIX to 2f),
+        song("Paranoid", "Black Sabbath", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 8.5f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 4f, P.MID to 6f, P.TREBLE to 4.5f, P.CAB_TYPE to 2f),
+        song("Purple Haze", "Jimi Hendrix", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 8f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 9f, P.DRIVE_TONE to 6f, P.CAB_TYPE to 2f, P.REV_MIX to 2f),
+        song("Sweet Child O' Mine", "Guns N' Roses", P.AMP_MODEL to LEAD, P.AMP_GAIN to 6.5f, P.MID to 6.5f, P.TREBLE to 6f, P.CAB_TYPE to 2f,
+            P.DELAY_ON to 1f, P.DELAY_TIME to 350f, P.DELAY_FB to 2f, P.DELAY_MIX to 2f, P.REV_MIX to 2.5f),
+        song("Hotel California", "Eagles", P.AMP_MODEL to LEAD, P.AMP_GAIN to 5.5f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 3f, P.CAB_TYPE to 1f,
+            P.DELAY_ON to 1f, P.DELAY_TIME to 380f, P.DELAY_FB to 3f, P.DELAY_MIX to 2.5f, P.REV_MIX to 3f),
+        song("Comfortably Numb (solo)", "Pink Floyd", P.AMP_MODEL to LEAD, P.AMP_GAIN to 6f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 5f, P.DRIVE_TONE to 5.5f, P.CAB_TYPE to 2f,
+            P.DELAY_ON to 1f, P.DELAY_TIME to 440f, P.DELAY_FB to 4f, P.DELAY_MIX to 3f, P.REV_SIZE to 8f, P.REV_MIX to 4f),
+        song("Smooth", "Santana", P.AMP_MODEL to LEAD, P.AMP_GAIN to 7f, P.MID to 7f, P.TREBLE to 4.5f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 2f, P.CAB_TYPE to 2f, P.REV_MIX to 2.5f),
+        song("Smells Like Teen Spirit", "Nirvana", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 9f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 6f, P.DRIVE_TONE to 4f, P.BASS to 6f, P.MID to 4f, P.CAB_TYPE to 2f),
+        song("Come As You Are", "Nirvana", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.CHORUS_ON to 1f, P.CHORUS_RATE to 3f, P.CHORUS_DEPTH to 7f, P.CHORUS_MIX to 6f, P.CAB_TYPE to 2f),
+        song("Seven Nation Army", "The White Stripes", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 9f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 8f, P.BASS to 7f, P.TREBLE to 4f, P.CAB_TYPE to 2f),
+        song("Enter Sandman", "Metallica", P.AMP_MODEL to METAL, P.AMP_GAIN to 6.5f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 0f, P.DRIVE_LEVEL to 8f, P.DRIVE_TONE to 6f,
+            P.BASS to 6.5f, P.MID to 3f, P.TREBLE to 6.5f, P.GATE_THRESH to -55f, P.CAB_TYPE to 2f, P.REV_MIX to 0.5f),
+        song("Master of Puppets", "Metallica", P.AMP_MODEL to METAL, P.AMP_GAIN to 7.5f, P.BASS to 7f, P.MID to 2.5f, P.TREBLE to 7f, P.GATE_THRESH to -50f, P.CAB_TYPE to 2f, P.REV_MIX to 0.5f),
+        song("Sultans of Swing", "Dire Straits", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 5.5f, P.MID to 6f, P.TREBLE to 6.5f, P.PRESENCE to 6.5f, P.CAB_TYPE to 1f, P.REV_MIX to 2.5f),
+        song("Every Breath You Take", "The Police", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.CHORUS_ON to 1f, P.CHORUS_RATE to 2f, P.CHORUS_DEPTH to 6f, P.CHORUS_MIX to 5f,
+            P.DELAY_ON to 1f, P.DELAY_TIME to 330f, P.DELAY_FB to 2f, P.DELAY_MIX to 2f, P.CAB_TYPE to 0f, P.REV_MIX to 2.5f),
+        song("Under the Bridge", "Red Hot Chili Peppers", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4.5f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 4f, P.CHORUS_MIX to 3f, P.CAB_TYPE to 0f, P.REV_MIX to 3f),
+        song("Wonderwall", "Oasis", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 3.5f, P.TREBLE to 7f, P.CAB_TYPE to 0f, P.REV_MIX to 2f),
+        song("Johnny B. Goode", "Chuck Berry", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 4.5f, P.TREBLE to 6.5f, P.CAB_TYPE to 0f, P.REV_MIX to 3f),
+    )
+
+    val stylePresets: List<Preset> = listOf(
+        style("Glass Clean", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.TREBLE to 6.5f, P.PRESENCE to 6f, P.CAB_TYPE to 0f, P.REV_MIX to 3f, P.REV_SIZE to 6f),
+        style("Highlife Sparkle", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.TREBLE to 7f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 4f, P.CHORUS_MIX to 3f, P.CAB_TYPE to 0f, P.REV_MIX to 2f),
+        style("Afrobeats Pluck", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 3.5f, P.MID to 6f, P.TREBLE to 7f, P.DELAY_ON to 1f, P.DELAY_TIME to 180f, P.DELAY_FB to 1f, P.DELAY_MIX to 2f, P.CAB_TYPE to 1f, P.REV_MIX to 1.5f),
+        style("Funk Rhythm", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4.5f, P.BASS to 4f, P.MID to 6f, P.TREBLE to 7f, P.GATE_THRESH to -55f, P.CAB_TYPE to 1f, P.REV_MIX to 1f),
+        style("Country Twang", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 5f, P.TREBLE to 7.5f, P.PRESENCE to 6.5f, P.DELAY_ON to 1f, P.DELAY_TIME to 120f, P.DELAY_FB to 1f, P.DELAY_MIX to 3f, P.CAB_TYPE to 0f),
+        style("Classic Crunch"),
+        style("Blues Breaker", P.AMP_GAIN to 4.5f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 3f, P.DRIVE_TONE to 6f, P.DRIVE_LEVEL to 6.5f, P.CAB_TYPE to 1f, P.MID to 6f),
+        style("Rock Rhythm", P.AMP_GAIN to 7.5f, P.MID to 6f, P.TREBLE to 6f, P.CAB_TYPE to 2f, P.REV_MIX to 1.5f),
+        style("Lead Solo", P.AMP_MODEL to LEAD, P.AMP_GAIN to 7f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 2f, P.DRIVE_LEVEL to 8f,
             P.DELAY_ON to 1f, P.DELAY_TIME to 420f, P.DELAY_FB to 3f, P.DELAY_MIX to 2.5f, P.REV_MIX to 2.5f),
-        preset("Modern Metal", P.AMP_MODEL to 3f, P.AMP_GAIN to 7f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 0f, P.DRIVE_TONE to 6f, P.DRIVE_LEVEL to 8f,
+        style("Modern Metal", P.AMP_MODEL to METAL, P.AMP_GAIN to 7f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 0f, P.DRIVE_TONE to 6f, P.DRIVE_LEVEL to 8f,
             P.GATE_THRESH to -55f, P.BASS to 6f, P.MID to 3.5f, P.TREBLE to 6.5f, P.CAB_TYPE to 2f, P.REV_MIX to 0.5f),
-        preset("Ambient Swells", P.AMP_MODEL to 0f, P.AMP_GAIN to 3f, P.DELAY_ON to 1f, P.DELAY_TIME to 600f, P.DELAY_FB to 6f, P.DELAY_MIX to 4f,
+        style("Djent", P.AMP_MODEL to METAL, P.AMP_GAIN to 6.5f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 0f, P.DRIVE_LEVEL to 9f, P.DRIVE_TONE to 7f,
+            P.GATE_THRESH to -48f, P.BASS to 5.5f, P.MID to 3f, P.TREBLE to 7f, P.PRESENCE to 7f, P.CAB_TYPE to 2f, P.REV_MIX to 0f),
+        style("Shoegaze Wall", P.AMP_MODEL to LEAD, P.AMP_GAIN to 8f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 7f, P.CHORUS_MIX to 5f,
+            P.DELAY_ON to 1f, P.DELAY_TIME to 500f, P.DELAY_FB to 6f, P.DELAY_MIX to 4f, P.REV_SIZE to 9f, P.REV_MIX to 7f),
+        style("Ambient Swells", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 3f, P.DELAY_ON to 1f, P.DELAY_TIME to 600f, P.DELAY_FB to 6f, P.DELAY_MIX to 4f,
             P.REV_SIZE to 9f, P.REV_MIX to 6f, P.CAB_TYPE to 0f),
     )
 
-    private fun preset(name: String, vararg overrides: Pair<Int, Float>): Preset {
+    val builtInPresets get() = songPresets + stylePresets
+
+    private fun values(overrides: Array<out Pair<Int, Float>>): FloatArray {
         val v = P.DEFAULTS.copyOf()
         for ((k, x) in overrides) v[k] = x
-        return Preset(name, v, builtIn = true)
+        return v
     }
 
+    private fun song(name: String, artist: String, vararg o: Pair<Int, Float>) = Preset(name, values(o), builtIn = true, artist = artist, category = "Songs")
+    private fun style(name: String, vararg o: Pair<Int, Float>) = Preset(name, values(o), builtIn = true, category = "Styles")
+
     fun apply(p: Preset) {
-        for (i in 0 until P.COUNT) if (i != P.INPUT_GAIN && i != P.MASTER && i != P.MUTE) set(i, p.values[i])
+        for (i in 0 until P.COUNT) if (i != P.INPUT_GAIN && i != P.MASTER && i != P.MUTE && i != P.LOOP_LEVEL) set(i, p.values[i])
         scope.launch {
             if (p.model != null && modelFile(p.model).exists() && p.model != modelName) setModel(p.model)
             if (p.ir != null && irFile(p.ir).exists() && p.ir != irName) setIr(p.ir)

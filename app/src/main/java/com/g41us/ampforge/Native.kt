@@ -24,6 +24,11 @@ object Native {
     fun poll(out: FloatArray, wantPitch: Boolean) { if (loaded) nPoll(out, wantPitch) }
     fun describe(): String = if (loaded) nDescribe() else ""
 
+    /** Looper commands: 1 = main button, 2 = stop/play, 3 = undo, 4 = clear. */
+    fun looper(cmd: Int) { if (loaded) nLooper(cmd) }
+    /** Fills [state, position 0..1, length seconds, canUndo]. State: 0 empty, 1 rec, 2 play, 3 dub, 4 stopped. */
+    fun looperPoll(out: FloatArray) { if (loaded) nLooperPoll(out) }
+
     @JvmStatic private external fun nStart(inputId: Int, outputId: Int, lowLatency: Boolean): String
     @JvmStatic private external fun nStop()
     @JvmStatic private external fun nIsRunning(): Boolean
@@ -34,6 +39,8 @@ object Native {
     @JvmStatic private external fun nLoadIr(path: String): String
     @JvmStatic private external fun nPoll(out: FloatArray, wantPitch: Boolean)
     @JvmStatic private external fun nDescribe(): String
+    @JvmStatic private external fun nLooper(cmd: Int)
+    @JvmStatic private external fun nLooperPoll(out: FloatArray)
 }
 
 /** Parameter ids, identical to the enum in chain.h. */
@@ -48,7 +55,9 @@ object P {
     const val REV_ON = 21; const val REV_SIZE = 22; const val REV_DAMP = 23; const val REV_MIX = 24
     const val MASTER = 25
     const val MUTE = 26
-    const val COUNT = 27
+    const val CHORUS_ON = 27; const val CHORUS_RATE = 28; const val CHORUS_DEPTH = 29; const val CHORUS_MIX = 30
+    const val LOOP_LEVEL = 31
+    const val COUNT = 32
 
     val DEFAULTS = floatArrayOf(
         6f,
@@ -60,6 +69,8 @@ object P {
         1f, 5f, 4f, 2f,
         -6f,
         0f,
+        0f, 3f, 5f, 5f,
+        7f,
     )
 
     const val MODEL_NEURAL = 4

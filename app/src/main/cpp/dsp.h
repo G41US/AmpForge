@@ -1,6 +1,7 @@
 // Real-time guitar DSP building blocks. Everything here is allocation-free after init().
 #pragma once
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <vector>
@@ -426,6 +427,137 @@ private:
     Allpass ap_[2][4];
     Biquad inHp_;
     float fb_ = 0.84f, damp_ = 0.2f;
+};
+
+
+// ---------------------------------------------------------------- Chorus (mono in, stereo out)
+class Chorus {
+public:
+    void init(float fs) { fs_ = fs; buf_.assign(size_t(fs * 0.05f), 0.0f); }
+    inline void process(float x, float rate, float depth, float mix, float& l, float& r) {
+        const int sz = int(buf_.size());
+        buf_[w_] = x;
+        phase_ += rate / fs_;
+        if (phase_ >= 1) phase_ -= 1;
+        float base = 0.007f * fs_, dev = depth * 0.004f * fs_;
+        float wl = tap(base + dev * std::sin(2 * kPi * phase_), sz);
+        float wr = tap(base + dev * std::sin(2 * kPi * (phase_ + 0.25f)), sz);
+        if (++w_ >= sz) w_ = 0;
+        l = x * (1 - mix * 0.5f) + wl * mix;
+        r = x * (1 - mix * 0.5f) + wr * mix;
+    }
+    void reset() { std::fill(buf_.begin(), buf_.end(), 0.0f); }
+
+private:
+    inline float tap(float d, int sz) {
+        float rp = float(w_) - d;
+        while (rp < 0) rp += sz;
+        int i0 = int(rp), i1 = (i0 + 1) % sz;
+        float fr = rp - i0;
+        return buf_[i0] + fr * (buf_[i1] - buf_[i0]);
+    }
+    float fs_ = 48000, phase_ = 0;
+    std::vector<float> buf_;
+    int w_ = 0;
+};
+
+// ---------------------------------------------------------------- Looper (stereo)
+// Overdubs write into a second buffer; when the playhead comes back round, the buffers swap.
+// Undo is then just swapping back, so nothing heavy ever runs on the audio thread.
+class Looper {
+public:
+    enum State { kEmpty = 0, kRecording, kPlaying, kOverdubbing, kStopped };
+    enum Cmd { kNone = 0, kPress, kStop, kUndo, kClear };
+
+    // Allocate off the audio thread.
+    void allocate(float fs, float seconds) {
+        if (ready_.load()) return;
+        cap_ = size_t(fs * seconds);
+        a_.assign(cap_ * 2, 0.0f);
+        b_.assign(cap_ * 2, 0.0f);
+        cur_ = a_.data(); alt_ = b_.data();
+        ready_.store(true, std::memory_order_release);
+    }
+    bool allocated() const { return ready_.load(); }
+
+    void command(int c) { cmd_.store(c, std::memory_order_release); }
+
+    // in/out: interleaved stereo. Input is recorded, loop is added to out.
+    void process(const float* in, float* out, int n, float level) {
+        if (!ready_.load(std::memory_order_acquire)) return;
+        handle(cmd_.exchange(kNone, std::memory_order_acq_rel));
+        for (int i = 0; i < n; ++i) {
+            float l = in[2 * i], r = in[2 * i + 1];
+            switch (state_) {
+                case kRecording:
+                    cur_[2 * pos_] = l; cur_[2 * pos_ + 1] = r;
+                    if (++pos_ >= cap_) { len_ = cap_; pos_ = 0; state_ = kPlaying; }
+                    break;
+                case kPlaying:
+                case kOverdubbing: {
+                    float pl = cur_[2 * pos_], pr = cur_[2 * pos_ + 1];
+                    out[2 * i] += pl * level;
+                    out[2 * i + 1] += pr * level;
+                    if (syncing_) {
+                        bool dub = state_ == kOverdubbing;
+                        alt_[2 * pos_] = pl + (dub ? l : 0);
+                        alt_[2 * pos_ + 1] = pr + (dub ? r : 0);
+                    }
+                    if (++pos_ >= len_) pos_ = 0;
+                    if (syncing_ && pos_ == syncStart_) {
+                        std::swap(cur_, alt_);
+                        canUndo_ = true;
+                        syncing_ = state_ == kOverdubbing;  // keep layering while still dubbing
+                    }
+                    break;
+                }
+                default: break;
+            }
+        }
+        position_.store(len_ ? float(pos_) / len_ : (state_ == kRecording ? float(pos_) / cap_ : 0));
+        length_.store(float(state_ == kRecording ? pos_ : len_));
+        stateOut_.store(state_);
+        undoOut_.store(canUndo_ || syncing_);
+    }
+
+    std::atomic<int> stateOut_{kEmpty};
+    std::atomic<float> position_{0}, length_{0};
+    std::atomic<bool> undoOut_{false};
+
+private:
+    void handle(int c) {
+        switch (c) {
+            case kPress:
+                if (state_ == kEmpty) { pos_ = 0; len_ = 0; canUndo_ = false; syncing_ = false; state_ = kRecording; }
+                else if (state_ == kRecording) { len_ = std::max<size_t>(pos_, 1); pos_ = 0; state_ = kPlaying; }
+                else if (state_ == kPlaying) { state_ = kOverdubbing; if (!syncing_) { syncing_ = true; syncStart_ = pos_; } }
+                else if (state_ == kOverdubbing) state_ = kPlaying;
+                else if (state_ == kStopped) { pos_ = 0; state_ = kPlaying; }
+                break;
+            case kStop:
+                if (state_ == kRecording) { len_ = std::max<size_t>(pos_, 1); pos_ = 0; state_ = kStopped; }
+                else if (state_ == kPlaying || state_ == kOverdubbing) { syncing_ = false; state_ = kStopped; }
+                else if (state_ == kStopped) { pos_ = 0; state_ = kPlaying; }
+                break;
+            case kUndo:
+                if (syncing_) { syncing_ = false; if (state_ == kOverdubbing) state_ = kPlaying; }
+                else if (canUndo_) { std::swap(cur_, alt_); canUndo_ = false; }
+                break;
+            case kClear:
+                state_ = kEmpty; pos_ = 0; len_ = 0; syncing_ = false; canUndo_ = false;
+                break;
+            default: break;
+        }
+    }
+
+    std::vector<float> a_, b_;
+    float* cur_ = nullptr;
+    float* alt_ = nullptr;
+    size_t cap_ = 0, len_ = 0, pos_ = 0, syncStart_ = 0;
+    int state_ = kEmpty;
+    bool syncing_ = false, canUndo_ = false;
+    std::atomic<int> cmd_{kNone};
+    std::atomic<bool> ready_{false};
 };
 
 // Keeps the output below 0 dBFS without a hard clip.

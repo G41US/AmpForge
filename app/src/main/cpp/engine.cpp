@@ -259,6 +259,19 @@ JNIEXPORT void JNICALL Java_com_g41us_ampforge_Native_nPoll(JNIEnv* env, jclass,
     env->SetFloatArrayRegion(outArr, 0, 6, v);
 }
 
+JNIEXPORT void JNICALL Java_com_g41us_ampforge_Native_nLooper(JNIEnv*, jclass, jint cmd) {
+    Engine& e = engine();
+    e.chain.looper.allocate(e.chain.sampleRate(), 60);
+    e.chain.looper.command(cmd);
+}
+
+// [state, position 0..1, length seconds, canUndo]
+JNIEXPORT void JNICALL Java_com_g41us_ampforge_Native_nLooperPoll(JNIEnv* env, jclass, jfloatArray outArr) {
+    af::Looper& l = engine().chain.looper;
+    float v[4] = {float(l.stateOut_.load()), l.position_.load(), l.length_.load() / engine().chain.sampleRate(), l.undoOut_.load() ? 1.0f : 0.0f};
+    env->SetFloatArrayRegion(outArr, 0, 4, v);
+}
+
 JNIEXPORT jstring JNICALL Java_com_g41us_ampforge_Native_nDescribe(JNIEnv* env, jclass) {
     return env->NewStringUTF(engine().describe().c_str());
 }

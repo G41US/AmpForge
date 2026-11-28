@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Rig.init(this)
         Amp.init(this)
+        Footswitch.init(this)
         setContent { App(::ensurePermission) }
     }
 
@@ -74,6 +75,9 @@ class MainActivity : ComponentActivity() {
         permissions.launch(ask.toTypedArray())
         return false
     }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        Footswitch.handle(event) || super.dispatchKeyEvent(event)
 
     override fun onResume() {
         super.onResume()
@@ -93,11 +97,14 @@ fun App(ensurePermission: () -> Boolean) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val r = remember { Readings() }
     val buf = remember { FloatArray(6) }
+    val loop = remember { FloatArray(4) }
 
     LaunchedEffect(Unit) {
         while (true) {
             Native.poll(buf, tab == 1)
             r.hz = buf[0]; r.level = buf[1]; r.inPeak = buf[2]; r.outPeak = buf[3]; r.load = buf[4]; r.latency = buf[5]
+            Native.looperPoll(loop)
+            r.loopState = loop[0].toInt(); r.loopPos = loop[1]; r.loopLen = loop[2]; r.loopUndo = loop[3] > 0.5f
             if (Native.takeDisconnected() && Amp.on) Amp.restart()
             delay(40)
         }

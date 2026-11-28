@@ -23,6 +23,8 @@ enum Param {
     kReverbOn, kReverbSize, kReverbDamp, kReverbMix,
     kMaster,                              // dB -40..6
     kMute,
+    kChorusOn, kChorusRate, kChorusDepth, kChorusMix,  // 0..10
+    kLoopLevel,                           // 0..10
     kParamCount
 };
 
@@ -65,6 +67,11 @@ private:
     Convolver cab_;
     Delay delay_;
     Reverb reverb_;
+    Chorus chorus_;
+    std::vector<float> stereo_;
+public:
+    Looper looper;
+private:
     Smoother inGain_, master_, ampVol_, revMix_;
     TunerRing tuner_;
 

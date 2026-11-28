@@ -179,3 +179,30 @@ class AmpService : Service() {
         super.onDestroy()
     }
 }
+
+/** Volume keys and Bluetooth page-turner pedals drive the looper while enabled. */
+object Footswitch {
+    var enabled by mutableStateOf(false)
+        private set
+    private var prefs: android.content.SharedPreferences? = null
+
+    fun init(context: Context) {
+        prefs = context.getSharedPreferences("audio", Context.MODE_PRIVATE)
+        enabled = prefs?.getBoolean("footswitch", false) ?: false
+    }
+
+    fun set(on: Boolean) { enabled = on; prefs?.edit()?.putBoolean("footswitch", on)?.apply() }
+
+    private val MAIN = setOf(android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.KEYCODE_PAGE_DOWN,
+        android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_MEDIA_NEXT, android.view.KeyEvent.KEYCODE_SPACE)
+    private val STOP = setOf(android.view.KeyEvent.KEYCODE_VOLUME_DOWN, android.view.KeyEvent.KEYCODE_PAGE_UP,
+        android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+
+    /** Returns true when the key was used. */
+    fun handle(e: android.view.KeyEvent): Boolean {
+        if (!enabled || !Amp.on) return false
+        val cmd = when (e.keyCode) { in MAIN -> 1; in STOP -> 2; else -> return false }
+        if (e.action == android.view.KeyEvent.ACTION_DOWN && e.repeatCount == 0) Native.looper(cmd)
+        return true
+    }
+}

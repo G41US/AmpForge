@@ -18,6 +18,8 @@ static const float kDefaults[kParamCount] = {
     1, 5, 4, 2,   // reverb
     -6,           // master dB
     0,            // mute
+    0, 3, 5, 5,   // chorus
+    7,            // loop level
 };
 
 Chain::Chain() {
@@ -45,6 +47,8 @@ void Chain::init(float fs, int maxBlock) {
     power_.init(fs);
     delay_.init(fs);
     reverb_.init(fs);
+    chorus_.init(fs);
+    stereo_.assign(size_t(maxBlock_) * 2, 0.0f);
     inGain_.init(fs, 20, dbToGain(param(kInputGain)));
     master_.init(fs, 20, dbToGain(param(kMaster)));
     ampVol_.init(fs, 20, 1);
@@ -208,6 +212,7 @@ void Chain::processChunk(const float* in, float* out, int n) {
     const float fb = clampf(p[kDelayFeedback] / 10.0f * 0.9f, 0, 0.9f), dMix = p[kDelayMix] / 10.0f;
     const float rMixT = revOn ? p[kReverbMix] / 10.0f : 0.0f;
     const float powerDrive = model == kClean ? 0.8f : 1.4f;
+    const bool chorusOn = p[kChorusOn] > 0.5f;
     for (int i = 0; i < n; ++i) {
         float x = mono_[i];
         if (ampOn) {
@@ -215,18 +220,29 @@ void Chain::processChunk(const float* in, float* out, int n) {
             x *= ampVol_.next(volT);
         }
         if (cabOn) x = cab_.process(x);
-        if (delayOn) x = delay_.process(x, p[kDelayTime], fb, dMix);
         float l = x, r = x;
+        if (chorusOn) chorus_.process(x, 0.2f + p[kChorusRate] * 0.5f, p[kChorusDepth] / 10.0f, p[kChorusMix] / 10.0f, l, r);
+        if (delayOn) {
+            float m = 0.5f * (l + r);
+            float wet = delay_.process(m, p[kDelayTime], fb, dMix) - m;
+            l += wet;
+            r += wet;
+        }
         float rm = revMix_.next(rMixT);
         if (rm > 0.0005f) {
             float rl, rr;
-            reverb_.process(x, rl, rr);
+            reverb_.process(0.5f * (l + r), rl, rr);
             l += rl * rm * 3;
             r += rr * rm * 3;
         }
+        stereo_[2 * i] = l;
+        stereo_[2 * i + 1] = r;
+    }
+    looper.process(stereo_.data(), stereo_.data(), n, p[kLoopLevel] / 7.0f);
+    for (int i = 0; i < n; ++i) {
         float m = master_.next(masterT);
-        l = safetyLimit(l * m);
-        r = safetyLimit(r * m);
+        float l = safetyLimit(stereo_[2 * i] * m);
+        float r = safetyLimit(stereo_[2 * i + 1] * m);
         if (!std::isfinite(l) || !std::isfinite(r)) { l = r = 0; }
         peakOut = std::max(peakOut, std::max(std::fabs(l), std::fabs(r)));
         out[2 * i] = l;
