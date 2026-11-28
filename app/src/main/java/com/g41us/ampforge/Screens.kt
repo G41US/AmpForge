@@ -654,9 +654,12 @@ private fun presetSummary(p: Preset): String {
 private fun SongBackingTrackSheet(preset: Preset, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var instrument by rememberSaveable(preset.name) { mutableIntStateOf(0) }
-    val instruments = listOf("Electric guitar", "Acoustic guitar", "Bass")
+    // Searches for arrangements that leave the selected part out, so the player can perform it.
+    val instruments = listOf("Electric guitar", "Electric rhythm", "Electric lead / solo", "Acoustic guitar", "Bass")
     val querySuffix = listOf(
         "backing track no electric guitar",
+        "backing track no rhythm electric guitar",
+        "backing track no lead electric guitar no guitar solo",
         "backing track no acoustic guitar",
         "backing track no bass",
     )
@@ -679,14 +682,14 @@ private fun SongBackingTrackSheet(preset: Preset, onDismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             Text(preset.name, color = C.label, fontSize = 23.sp, fontWeight = FontWeight.Bold)
             Text(preset.artist.orEmpty(), color = C.secondary, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
-            Text("I play", color = C.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("I play (remove this part from the track)", color = C.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 instruments.forEachIndexed { index, label ->
                     PillButton(label, { instrument = index }, tint = C.orange, filled = instrument == index)
                 }
             }
-            Text("Searching for a backing track without ${instruments[instrument].lowercase()}…",
+            Text("Searching this song for a backing track without ${instruments[instrument].lowercase()}…",
                 color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
             AndroidView(
                 factory = { webView },
