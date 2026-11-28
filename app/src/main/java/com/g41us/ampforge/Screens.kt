@@ -550,6 +550,7 @@ object Tuner { var mute by mutableStateOf(true) }
 @Composable
 fun PresetsScreen(pad: PaddingValues) {
     var naming by remember { mutableStateOf(false) }
+    var backingPreset by remember { mutableStateOf<Preset?>(null) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     ScreenColumn(pad) {
         LargeTitle("Presets", Rig.presetName) { PillButton("Save", { naming = true; tab = 2 }, icon = Icons.plus) }
@@ -581,15 +582,18 @@ fun PresetsScreen(pad: PaddingValues) {
         if (list.isNotEmpty()) Card {
             Column {
                 list.forEachIndexed { i, p ->
-                    PresetRow(p, i < list.lastIndex)
+                    PresetRow(p, i < list.lastIndex, onBacking = { backingPreset = it })
                 }
             }
         }
     }
+    backingPreset?.let { selected ->
+        SongBackingTrackSheet(selected, onDismiss = { backingPreset = null })
+    }
 }
 
 @Composable
-private fun PresetRow(p: Preset, divider: Boolean) {
+private fun PresetRow(p: Preset, divider: Boolean, onBacking: (Preset) -> Unit) {
     val amp = p.values[P.AMP_MODEL].toInt().coerceIn(0, 4)
     val look = AMPS[amp]
     val current = p.name == Rig.presetName
@@ -610,6 +614,10 @@ private fun PresetRow(p: Preset, divider: Boolean) {
             Column(Modifier.weight(1f)) {
                 Text(p.name, color = if (current) C.orange else C.label, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(listOfNotNull(p.artist, presetSummary(p)).joinToString(" · "), color = C.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (p.category == "Songs") {
+                Spacer(Modifier.width(6.dp))
+                PillButton("Backing", { onBacking(p) }, tint = C.orange)
             }
             if (current) Icon(Icons.check, null, tint = C.orange, modifier = Modifier.size(20.dp))
             if (!p.builtIn) {
@@ -634,6 +642,61 @@ private fun presetSummary(p: Preset): String {
         if (v[P.REV_ON] > 0.5f && v[P.REV_MIX] > 0.5f) add("Reverb")
     }
     return (listOf(amp) + fx).joinToString(" · ")
+}
+
+/**
+ * Opens directly from a song preset. The selected song/artist and the instrument being
+ * practised are combined into an automatic YouTube search for a backing arrangement
+ * with that instrument removed.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SongBackingTrackSheet(preset: Preset, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var instrument by rememberSaveable(preset.name) { mutableIntStateOf(0) }
+    val instruments = listOf("Electric guitar", "Acoustic guitar", "Bass")
+    val querySuffix = listOf(
+        "backing track no electric guitar",
+        "backing track no acoustic guitar",
+        "backing track no bass",
+    )
+    val query = "${preset.name} ${preset.artist.orEmpty()} ${querySuffix[instrument]}"
+    val searchUrl = Uri.parse("https://www.youtube.com/results")
+        .buildUpon().appendQueryParameter("search_query", query).build().toString()
+    val webView = remember(ctx) {
+        WebView(ctx).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = true
+            webChromeClient = WebChromeClient()
+            webViewClient = WebViewClient()
+        }
+    }
+    DisposableEffect(webView) {
+        onDispose { webView.stopLoading(); webView.destroy() }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.card) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Text(preset.name, color = C.label, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text(preset.artist.orEmpty(), color = C.secondary, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+            Text("I play", color = C.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                instruments.forEachIndexed { index, label ->
+                    PillButton(label, { instrument = index }, tint = C.orange, filled = instrument == index)
+                }
+            }
+            Text("Searching for a backing track without ${instruments[instrument].lowercase()}…",
+                color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+            AndroidView(
+                factory = { webView },
+                modifier = Modifier.fillMaxWidth().height(520.dp),
+                update = { view -> if (view.tag != searchUrl) { view.tag = searchUrl; view.loadUrl(searchUrl) } },
+            )
+            Text("Choose a matching result in YouTube's player. AmpForge searches for the selected instrument to be removed; track availability depends on what has been uploaded.",
+                color = C.tertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
 }
 
 // ============================================================================ Settings
