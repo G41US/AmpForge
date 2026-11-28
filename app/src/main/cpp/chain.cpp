@@ -20,6 +20,7 @@ static const float kDefaults[kParamCount] = {
     0,            // mute
     0, 3, 5, 5,   // chorus
     7,            // loop level
+    1,            // hum cut 50 Hz
 };
 
 Chain::Chain() {
@@ -41,6 +42,7 @@ void Chain::init(float fs, int maxBlock) {
     mono_.assign(maxBlock_, 0.0f);
     const float hi = fs * Oversampler4x::kFactor;
     gate_.init(fs);
+    hum_.init(fs);
     os_.reset();
     drive_.init(hi);
     pre_.init(hi);
@@ -139,6 +141,7 @@ void Chain::applyParams() {
         return c;
     };
     if (changed({kGateThreshold})) gate_.setThreshold(p[kGateThreshold]);
+    if (changed({kHumCut}) && p[kHumCut] > 0.5f) { hum_.set(p[kHumCut] > 1.5f ? 60 : 50); hum_.reset(); }
     if (changed({kDriveGain})) drive_.setDrive(p[kDriveGain]);
     if (changed({kDriveTone})) drive_.setTone(p[kDriveTone]);
     if (changed({kDriveLevel})) drive_.setLevel(p[kDriveLevel]);
@@ -179,10 +182,15 @@ void Chain::processChunk(const float* in, float* out, int n) {
 
     // Stage 1: input, gate, oversampled clipping.
     float hi[Oversampler4x::kFactor];
+    const bool humOn = p[kHumCut] > 0.5f;
+    int learn = learnLeft_.load(std::memory_order_relaxed);
+    float learnMax = learn > 0 ? learnMax_.load(std::memory_order_relaxed) : 0;
     for (int i = 0; i < n; ++i) {
         float x = in[i] * inGain_.next(inGainT);
+        if (humOn) x = hum_.process(x);
         peakIn = std::max(peakIn, std::fabs(x));
         tuner_.push(x);
+        if (learn > 0) { learnMax = std::max(learnMax, std::fabs(x)); --learn; }
         if (gateOn) x = gate_.process(x);
         if (driveOn || builtIn) {
             os_.up(x, hi);
@@ -193,6 +201,10 @@ void Chain::processChunk(const float* in, float* out, int n) {
             x = os_.down(hi);
         }
         mono_[i] = x;
+    }
+    if (learnLeft_.load(std::memory_order_relaxed) > 0) {
+        learnMax_.store(learnMax, std::memory_order_relaxed);
+        learnLeft_.store(std::max(learn, 0), std::memory_order_relaxed);
     }
 
     // Stage 2: neural amp model, block-based.

@@ -216,6 +216,14 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
                     when (look.onParam) {
                         P.GATE_ON -> {
                             Knob("Threshold", Rig[P.GATE_THRESH], { Rig.set(P.GATE_THRESH, it) }, -90f, -20f, -62f, tint, format = { "%.0f dB".format(it) })
+                            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                Text("Hum cut", color = C.label, fontSize = 14.sp)
+                                Spacer(Modifier.height(6.dp))
+                                Segmented(listOf("Off", "50 Hz", "60 Hz"), Rig[P.HUM_CUT].toInt().coerceIn(0, 2), { Rig.set(P.HUM_CUT, it.toFloat()) })
+                                Spacer(Modifier.height(10.dp))
+                                PillButton(if (Rig.learning) "Listening…" else "Learn noise", { Rig.learnNoise() },
+                                    tint = C.green, icon = if (Rig.learning) null else Icons.cable)
+                            }
                         }
                         P.DRIVE_ON -> {
                             Knob("Drive", Rig[P.DRIVE_GAIN], { Rig.set(P.DRIVE_GAIN, it) }, default = 4f, accent = tint)

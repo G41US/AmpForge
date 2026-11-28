@@ -21,7 +21,7 @@ shot 1_rig
 adb shell input swipe 540 1700 540 900 600; sleep 1; shot 1b_amp
 adb shell input swipe 900 1100 150 1100 300; sleep 2; shot 1c_amp_swiped
 adb shell input swipe 540 1700 540 700 600; sleep 1; shot 1d_cab_pedals
-adb shell input swipe 540 1700 540 700 600; sleep 1; shot 1e_pedal_editor
+adb shell input swipe 540 1700 540 700 600; sleep 1; tap NOISE; shot 1e_pedal_editor
 adb shell input swipe 540 1700 540 700 600; sleep 1; shot 1f_looper
 adb shell input swipe 540 1700 540 500 300; sleep 1; shot 1g_bottom
 tap Tuner;    shot 2_tuner

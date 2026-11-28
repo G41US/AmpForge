@@ -24,6 +24,10 @@ object Native {
     fun poll(out: FloatArray, wantPitch: Boolean) { if (loaded) nPoll(out, wantPitch) }
     fun describe(): String = if (loaded) nDescribe() else ""
 
+    /** Measures 2 s of idle input. learnedNoise() returns 1 while measuring, then the floor in dB. */
+    fun learnNoise() { if (loaded) nLearnNoise() }
+    fun learnedNoise(): Float = if (loaded) nLearnedNoise() else -96f
+
     /** Looper commands: 1 = main button, 2 = stop/play, 3 = undo, 4 = clear. */
     fun looper(cmd: Int) { if (loaded) nLooper(cmd) }
     /** Fills [state, position 0..1, length seconds, canUndo]. State: 0 empty, 1 rec, 2 play, 3 dub, 4 stopped. */
@@ -39,6 +43,8 @@ object Native {
     @JvmStatic private external fun nLoadIr(path: String): String
     @JvmStatic private external fun nPoll(out: FloatArray, wantPitch: Boolean)
     @JvmStatic private external fun nDescribe(): String
+    @JvmStatic private external fun nLearnNoise()
+    @JvmStatic private external fun nLearnedNoise(): Float
     @JvmStatic private external fun nLooper(cmd: Int)
     @JvmStatic private external fun nLooperPoll(out: FloatArray)
 }
@@ -57,7 +63,8 @@ object P {
     const val MUTE = 26
     const val CHORUS_ON = 27; const val CHORUS_RATE = 28; const val CHORUS_DEPTH = 29; const val CHORUS_MIX = 30
     const val LOOP_LEVEL = 31
-    const val COUNT = 32
+    const val HUM_CUT = 32
+    const val COUNT = 33
 
     val DEFAULTS = floatArrayOf(
         6f,
@@ -71,6 +78,7 @@ object P {
         0f,
         0f, 3f, 5f, 5f,
         7f,
+        1f,
     )
 
     const val MODEL_NEURAL = 4

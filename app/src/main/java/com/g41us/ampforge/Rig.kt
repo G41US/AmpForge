@@ -27,6 +27,27 @@ object Rig {
     var presetName by mutableStateOf("Classic Crunch")
     var userPresets = mutableStateListOf<Preset>()
     var message by mutableStateOf<String?>(null)
+    var learning by mutableStateOf(false)
+    val noiseFloor: Float? get() = prefs.getFloat("noiseFloor", 1f).takeIf { it < 0f }
+
+    /** Listens to 2 s of the guitar sitting still, then sets the gate just above that noise. */
+    fun learnNoise() {
+        if (learning) return
+        if (!Amp.on) { message = "Turn the amp on first."; return }
+        learning = true
+        Native.learnNoise()
+        scope.launch {
+            kotlinx.coroutines.delay(300)
+            var db = Native.learnedNoise()
+            while (db > 0f) { kotlinx.coroutines.delay(100); db = Native.learnedNoise() }
+            learning = false
+            prefs.edit().putFloat("noiseFloor", db).apply()
+            val t = (db + 6f).coerceIn(-90f, -20f)
+            set(P.GATE_ON, 1f)
+            set(P.GATE_THRESH, Math.round(t).toFloat())
+            message = "Noise gate set to ${Math.round(t)} dB for your rig."
+        }
+    }
 
     private lateinit var app: Context
     private val prefs get() = app.getSharedPreferences("rig", Context.MODE_PRIVATE)
@@ -151,7 +172,11 @@ object Rig {
     private fun style(name: String, vararg o: Pair<Int, Float>) = Preset(name, values(o), builtIn = true, category = "Styles")
 
     fun apply(p: Preset) {
-        for (i in 0 until P.COUNT) if (i != P.INPUT_GAIN && i != P.MASTER && i != P.MUTE && i != P.LOOP_LEVEL) set(i, p.values[i])
+        val keep = setOf(P.INPUT_GAIN, P.MASTER, P.MUTE, P.LOOP_LEVEL, P.HUM_CUT, P.GATE_THRESH)
+        for (i in 0 until P.COUNT) if (i !in keep) set(i, p.values[i])
+        // The gate follows your rig's measured noise, never going below what the preset asks for.
+        val floor = noiseFloor
+        set(P.GATE_THRESH, if (floor != null) maxOf(p.values[P.GATE_THRESH], floor + 6f) else p.values[P.GATE_THRESH])
         scope.launch {
             if (p.model != null && modelFile(p.model).exists() && p.model != modelName) setModel(p.model)
             if (p.ir != null && irFile(p.ir).exists() && p.ir != irName) setIr(p.ir)

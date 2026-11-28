@@ -8,6 +8,7 @@
 
 #include "dsp.h"
 #include "tuner.h"
+#include <cmath>
 
 namespace nam { class DSP; }
 
@@ -25,6 +26,7 @@ enum Param {
     kMute,
     kChorusOn, kChorusRate, kChorusDepth, kChorusMix,  // 0..10
     kLoopLevel,                           // 0..10
+    kHumCut,                              // 0 off, 1 = 50 Hz, 2 = 60 Hz
     kParamCount
 };
 
@@ -60,6 +62,15 @@ private:
     bool dirty_ = true;
 
     NoiseGate gate_;
+    HumCut hum_;
+public:
+    // Noise learning: UI starts it, audio thread measures the loudest idle input.
+    void learnNoise() { learnMax_.store(0); learnLeft_.store(int(fs_ * 2)); }
+    bool learning() const { return learnLeft_.load() > 0; }
+    float learnedDb() const { float m = learnMax_.load(); return m > 0 ? 20 * std::log10(m) : -96; }
+private:
+    std::atomic<int> learnLeft_{0};
+    std::atomic<float> learnMax_{0};
     Oversampler4x os_;
     Overdrive drive_;
     Preamp pre_;

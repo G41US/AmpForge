@@ -272,6 +272,12 @@ JNIEXPORT void JNICALL Java_com_g41us_ampforge_Native_nLooperPoll(JNIEnv* env, j
     env->SetFloatArrayRegion(outArr, 0, 4, v);
 }
 
+JNIEXPORT void JNICALL Java_com_g41us_ampforge_Native_nLearnNoise(JNIEnv*, jclass) { engine().chain.learnNoise(); }
+// Returns 1 while measuring, otherwise the noise floor in dB.
+JNIEXPORT jfloat JNICALL Java_com_g41us_ampforge_Native_nLearnedNoise(JNIEnv*, jclass) {
+    return engine().chain.learning() ? 1.0f : engine().chain.learnedDb();
+}
+
 JNIEXPORT jstring JNICALL Java_com_g41us_ampforge_Native_nDescribe(JNIEnv* env, jclass) {
     return env->NewStringUTF(engine().describe().c_str());
 }

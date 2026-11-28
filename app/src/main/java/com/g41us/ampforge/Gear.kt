@@ -318,7 +318,7 @@ private fun DrawScope.speaker(c: Offset, r: Float) {
 data class PedalLook(val name: String, val brand: String, val onParam: Int, val body: List<Color>, val text: Color, val led: Color)
 
 val PEDALS = listOf(
-    PedalLook("GATE", "Silencer", P.GATE_ON, listOf(Color(0xFF8E9399), Color(0xFF5B5F64)), Color(0xFF111111), C.green),
+    PedalLook("NOISE", "Silencer", P.GATE_ON, listOf(Color(0xFF8E9399), Color(0xFF5B5F64)), Color(0xFF111111), C.green),
     PedalLook("DRIVE", "Verdant OD", P.DRIVE_ON, listOf(Color(0xFF34C759), Color(0xFF1F7A37)), Color(0xFFF6F6F6), Color(0xFFFF3B30)),
     PedalLook("CHORUS", "Aqua Wave", P.CHORUS_ON, listOf(Color(0xFF64D2FF), Color(0xFF1E7FAE)), Color(0xFF06263A), Color(0xFFFF3B30)),
     PedalLook("DELAY", "Tape Echo", P.DELAY_ON, listOf(Color(0xFFD8DBE0), Color(0xFF9AA0A8)), Color(0xFF1B1E22), C.green),

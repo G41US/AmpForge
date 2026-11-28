@@ -42,6 +42,10 @@ struct Biquad {
         float c = std::cos(w), a = std::sin(w) / (2 * q);
         set(1 + a * A, -2 * c, 1 - a * A, 1 + a / A, -2 * c, 1 - a / A);
     }
+    void notch(float fs, float f, float q) {
+        float w = 2 * kPi * clampf(f, 10, fs * 0.45f) / fs, c = std::cos(w), a = std::sin(w) / (2 * q);
+        set(1, -2 * c, 1, 1 + a, -2 * c, 1 - a);
+    }
     void lowShelf(float fs, float f, float db) {
         float A = std::pow(10.0f, db / 40), w = 2 * kPi * clampf(f, 10, fs * 0.45f) / fs;
         float c = std::cos(w), a = std::sin(w) / 2 * std::sqrt(2.0f), s = 2 * std::sqrt(A) * a;
@@ -131,6 +135,28 @@ private:
     float upHist_[kPhaseTaps * 2];
     float downHist_[kTaps * 2];
     int upPos_ = 0, downPos_ = 0;
+};
+
+// ---------------------------------------------------------------- Hum filter
+// Mains hum is a fundamental plus a ladder of harmonics; notch the first ten and roll off below the low strings.
+class HumCut {
+public:
+    static constexpr int kNotches = 10;
+    void init(float fs) { fs_ = fs; set(50); }
+    void set(float mains) {
+        for (int k = 0; k < kNotches; ++k) notch_[k].notch(fs_, mains * (k + 1), k == 0 ? 8.0f : 14.0f + k * 3);
+        hp_.highpass(fs_, mains < 55 ? 45 : 52, 0.6f);
+    }
+    inline float process(float x) {
+        x = hp_.process(x);
+        for (auto& n : notch_) x = n.process(x);
+        return x;
+    }
+    void reset() { hp_.reset(); for (auto& n : notch_) n.reset(); }
+
+private:
+    float fs_ = 48000;
+    Biquad notch_[kNotches], hp_;
 };
 
 // ---------------------------------------------------------------- Noise gate
