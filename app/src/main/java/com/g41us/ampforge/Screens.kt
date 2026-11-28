@@ -750,3 +750,76 @@ private fun UpdateRow() {
         })
     })
 }
+
+/** Multi-stem practice player: import separate drums, bass and guitar parts for each song. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TracksScreen(pad: PaddingValues) {
+    val ctx = LocalContext.current
+    var title by rememberSaveable { mutableStateOf("") }
+    var importPart by remember { mutableStateOf<TrackPart?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val part = importPart
+        if (uri != null && part != null && TrackStudio.selectedSong.isNotBlank()) TrackStudio.assign(TrackStudio.selectedSong, part, uri)
+        importPart = null
+    }
+    val knownSongs = remember { (Rig.songPresets.map { it.name } + TrackStudio.songs.map { it.title }).distinct() }
+    ScreenColumn(pad) {
+        LargeTitle("Backing Tracks", TrackStudio.selectedSong.ifBlank { "Practice with stems" })
+        Text("Build a song mix from separate audio files. Import drums, bass and guitar parts; enabled stems play together and loop for practice.",
+            color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp))
+        Card {
+            Column(Modifier.padding(14.dp)) {
+                Text("Add a song", color = C.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicTextField(title, { title = it.take(80) }, singleLine = true,
+                        textStyle = TextStyle(color = C.label, fontSize = 15.sp), cursorBrush = SolidColor(C.orange),
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(C.card2).padding(12.dp),
+                        decorationBox = { inner -> if (title.isEmpty()) Text("Song title", color = C.tertiary); inner() })
+                    Spacer(Modifier.width(8.dp))
+                    PillButton("Add", { if (title.isNotBlank()) { TrackStudio.song(title.trim()); title = "" } }, filled = true)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        SectionHeader("Choose song", "Select a song to load its parts")
+        Card {
+            Column {
+                (knownSongs + TrackStudio.songs.map { it.title }).distinct().forEachIndexed { i, name ->
+                    ListRow(name, if (TrackStudio.songs.any { it.title == name }) "Track library" else "Song tone preset",
+                        divider = i < knownSongs.size - 1, onClick = { TrackStudio.song(name); TrackStudio.selectedSong = name })
+                }
+            }
+        }
+        if (TrackStudio.selectedSong.isNotBlank()) {
+            Spacer(Modifier.height(14.dp))
+            SectionHeader("Song parts", "Import a file for each layer")
+            Card {
+                Column {
+                    TrackPart.values().forEachIndexed { i, part ->
+                        val stem = TrackStudio.song(TrackStudio.selectedSong).stems[i]
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(part.label, color = C.label, fontSize = 15.sp)
+                                Text(stem.uri?.let { Uri.parse(it).lastPathSegment ?: "Imported audio" } ?: "No audio assigned",
+                                    color = C.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (stem.uri != null) Toggle(stem.enabled, { TrackStudio.toggle(TrackStudio.selectedSong, part, it) }, tint = C.green)
+                            Spacer(Modifier.width(8.dp))
+                            PillButton("Import", { importPart = part; picker.launch(arrayOf("audio/*")) }, tint = C.blue)
+                        }
+                        if (i < TrackPart.values().lastIndex) Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(0.5.dp).background(C.sep))
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton(if (TrackStudio.playing) "Stop mix" else "Play mix", { if (TrackStudio.playing) TrackStudio.stop() else TrackStudio.play() },
+                    filled = true, tint = C.orange)
+                PillButton("Stop", { TrackStudio.stop() }, tint = C.secondary)
+            }
+            Text("Tip: use isolated stems from a backing-track source for the best practice mix. This player doesn't bundle copyrighted song recordings.",
+                color = C.tertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+        }
+    }
+}
