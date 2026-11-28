@@ -64,7 +64,8 @@ object P {
     const val CHORUS_ON = 27; const val CHORUS_RATE = 28; const val CHORUS_DEPTH = 29; const val CHORUS_MIX = 30
     const val LOOP_LEVEL = 31
     const val HUM_CUT = 32
-    const val COUNT = 33
+    const val DEHISS = 33
+    const val COUNT = 34
 
     val DEFAULTS = floatArrayOf(
         6f,
@@ -79,6 +80,7 @@ object P {
         0f, 3f, 5f, 5f,
         7f,
         1f,
+        6f,
     )
 
     const val MODEL_NEURAL = 4

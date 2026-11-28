@@ -21,6 +21,7 @@ static const float kDefaults[kParamCount] = {
     0, 3, 5, 5,   // chorus
     7,            // loop level
     1,            // hum cut 50 Hz
+    6,            // de-hiss
 };
 
 Chain::Chain() {
@@ -43,6 +44,7 @@ void Chain::init(float fs, int maxBlock) {
     const float hi = fs * Oversampler4x::kFactor;
     gate_.init(fs);
     hum_.init(fs);
+    dehiss_.init(fs);
     os_.reset();
     drive_.init(hi);
     pre_.init(hi);
@@ -141,6 +143,7 @@ void Chain::applyParams() {
         return c;
     };
     if (changed({kGateThreshold})) gate_.setThreshold(p[kGateThreshold]);
+    if (changed({kDehiss})) dehiss_.setAmount(p[kDehiss]);
     if (changed({kHumCut}) && p[kHumCut] > 0.5f) { hum_.set(p[kHumCut] > 1.5f ? 60 : 50); hum_.reset(); }
     if (changed({kDriveGain})) drive_.setDrive(p[kDriveGain]);
     if (changed({kDriveTone})) drive_.setTone(p[kDriveTone]);
@@ -191,6 +194,7 @@ void Chain::processChunk(const float* in, float* out, int n) {
         peakIn = std::max(peakIn, std::fabs(x));
         tuner_.push(x);
         if (learn > 0) { learnMax = std::max(learnMax, std::fabs(x)); --learn; }
+        x = dehiss_.process(x);
         if (gateOn) x = gate_.process(x);
         if (driveOn || builtIn) {
             os_.up(x, hi);

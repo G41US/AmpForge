@@ -172,7 +172,7 @@ object Rig {
     private fun style(name: String, vararg o: Pair<Int, Float>) = Preset(name, values(o), builtIn = true, category = "Styles")
 
     fun apply(p: Preset) {
-        val keep = setOf(P.INPUT_GAIN, P.MASTER, P.MUTE, P.LOOP_LEVEL, P.HUM_CUT, P.GATE_THRESH)
+        val keep = setOf(P.INPUT_GAIN, P.MASTER, P.MUTE, P.LOOP_LEVEL, P.HUM_CUT, P.DEHISS, P.GATE_THRESH)
         for (i in 0 until P.COUNT) if (i !in keep) set(i, p.values[i])
         // The gate follows your rig's measured noise, never going below what the preset asks for.
         val floor = noiseFloor

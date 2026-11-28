@@ -159,6 +159,53 @@ private:
     Biquad notch_[kNotches], hp_;
 };
 
+// ---------------------------------------------------------------- De-hiss
+// Runs on the dry guitar before the amp. Splits off everything above ~1.6 kHz and turns it down whenever it is near the noise floor.
+// The floor is tracked automatically (slow-rising minimum), so it adapts to any interface.
+class Dehiss {
+public:
+    void init(float fs) {
+        fs_ = fs;
+        lp1_.lowpass(fs, 1600, 0.5f); lp2_.lowpass(fs, 1600, 0.5f);
+        att_ = std::exp(-1.0f / (fs * 0.002f));
+        rel_ = std::exp(-1.0f / (fs * 0.06f));
+        gAtt_ = std::exp(-1.0f / (fs * 0.003f));
+        gRel_ = std::exp(-1.0f / (fs * 0.04f));
+        rise_ = std::pow(10.0f, 3.0f / 20.0f / fs);  // floor may rise 3 dB per second
+        msCoef_ = std::exp(-1.0f / (fs * 0.1f));
+        floor_ = 1e-2f;
+        ms_ = 1e-4f;
+    }
+    void setAmount(float a) { amount_ = clampf(a / 10.0f, 0, 1); }
+    inline float process(float x) {
+        if (amount_ <= 0) return x;
+        float low = lp2_.process(lp1_.process(x));
+        float high = x - low;
+        float a = std::fabs(high);
+        env_ = a > env_ ? a + att_ * (env_ - a) : a + rel_ * (env_ - a);
+        ms_ = high * high + msCoef_ * (ms_ - high * high);
+        float rms = std::sqrt(ms_);
+        // Capped at -55 dBFS so bright playing is never mistaken for hiss.
+        floor_ = std::max(1e-6f, std::min({floor_ * rise_, std::max(rms, 1e-6f), 0.00178f}));
+        float thr = floor_ * (3.0f + 8.0f * amount_);
+        float target = 1.0f;
+        if (env_ < thr) {
+            float r = env_ / thr;            // 0..1
+            target = r * r * r;              // 1:4 downward expansion
+            target = std::max(target, 1.0f - 0.9f * amount_);  // never fully remove highs
+        }
+        gain_ = target < gain_ ? target + gAtt_ * (gain_ - target) : target + gRel_ * (gain_ - target);
+        return low + high * gain_;
+    }
+    void reset() { lp1_.reset(); lp2_.reset(); env_ = 0; gain_ = 1; ms_ = 1e-4f; floor_ = 1e-2f; }
+    float floor() const { return floor_; }
+
+private:
+    float fs_ = 48000, amount_ = 0.6f, env_ = 0, gain_ = 1, floor_ = 1e-4f;
+    float att_ = 0, rel_ = 0, gAtt_ = 0, gRel_ = 0, rise_ = 1, msCoef_ = 0.99f, ms_ = 0;
+    Biquad lp1_, lp2_;
+};
+
 // ---------------------------------------------------------------- Noise gate
 class NoiseGate {
 public:
@@ -169,21 +216,31 @@ public:
         gainAtt_ = std::exp(-1.0f / (fs * 0.001f));
         gainRel_ = std::exp(-1.0f / (fs * 0.08f));
         holdSamples_ = int(fs * 0.04f);
+        msCoef_ = std::exp(-1.0f / (fs * 0.1f));
+        rise_ = std::pow(10.0f, 3.0f / 20.0f / fs);
     }
-    void setThreshold(float db) { open_ = dbToGain(db); close_ = dbToGain(db - 6); }
+    void setThreshold(float db) { userOpen_ = dbToGain(db); }
+    // Auto: the gate never opens for the rig's own noise, whatever the knob says.
     inline float process(float x) {
         float a = std::fabs(x);
         env_ = a > env_ ? a + envAtt_ * (env_ - a) : a + envRel_ * (env_ - a);
+        ms_ = x * x + msCoef_ * (ms_ - x * x);
+        // Capped at -50 dBFS so long ringing chords are never mistaken for noise.
+        floor_ = std::max(1e-7f, std::min({floor_ * rise_, std::sqrt(ms_), 0.00316f}));
+        open_ = std::max(userOpen_, floor_ * 4.0f);   // ~12 dB above the noise
+        close_ = open_ * 0.5f;
         if (env_ > open_) { isOpen_ = true; hold_ = holdSamples_; }
         else if (env_ < close_) { if (hold_ > 0) --hold_; else isOpen_ = false; }
         float target = isOpen_ ? 1.0f : 0.0f;
         gain_ = target > gain_ ? target + gainAtt_ * (gain_ - target) : target + gainRel_ * (gain_ - target);
         return x * gain_;
     }
-    void reset() { env_ = 0; gain_ = 0; isOpen_ = false; hold_ = 0; }
+    void reset() { env_ = 0; gain_ = 0; isOpen_ = false; hold_ = 0; ms_ = 1e-4f; floor_ = 1e-2f; }
+    float floorDb() const { return 20 * std::log10(floor_); }
 
 private:
-    float fs_ = 48000, env_ = 0, gain_ = 0, open_ = 0.001f, close_ = 0.0005f;
+    float fs_ = 48000, env_ = 0, gain_ = 0, open_ = 0.001f, close_ = 0.0005f, userOpen_ = 0.001f;
+    float ms_ = 1e-4f, msCoef_ = 0.99f, floor_ = 1e-2f, rise_ = 1;
     float envAtt_ = 0, envRel_ = 0, gainAtt_ = 0, gainRel_ = 0;
     int hold_ = 0, holdSamples_ = 0;
     bool isOpen_ = false;

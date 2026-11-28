@@ -215,7 +215,12 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
                 KnobRow {
                     when (look.onParam) {
                         P.GATE_ON -> {
-                            Knob("Threshold", Rig[P.GATE_THRESH], { Rig.set(P.GATE_THRESH, it) }, -90f, -20f, -62f, tint, format = { "%.0f dB".format(it) })
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Knob("Threshold", Rig[P.GATE_THRESH], { Rig.set(P.GATE_THRESH, it) }, -90f, -20f, -62f, tint, size = 52.dp, format = { "%.0f dB".format(it) })
+                                Spacer(Modifier.height(8.dp))
+                                Knob("De-hiss", Rig[P.DEHISS], { Rig.set(P.DEHISS, it) }, default = 6f, accent = tint, size = 52.dp,
+                                    format = { if (it < 0.05f) "Off" else "%.1f".format(it) })
+                            }
                             Column(Modifier.weight(1f).padding(start = 8.dp)) {
                                 Text("Hum cut", color = C.label, fontSize = 14.sp)
                                 Spacer(Modifier.height(6.dp))
@@ -223,6 +228,9 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
                                 Spacer(Modifier.height(10.dp))
                                 PillButton(if (Rig.learning) "Listening…" else "Learn noise", { Rig.learnNoise() },
                                     tint = C.green, icon = if (Rig.learning) null else Icons.cable)
+                                Spacer(Modifier.height(8.dp))
+                                Text("The gate now follows your rig's noise by itself. De-hiss quiets the fizz under notes.",
+                                    color = C.secondary, fontSize = 12.sp)
                             }
                         }
                         P.DRIVE_ON -> {
