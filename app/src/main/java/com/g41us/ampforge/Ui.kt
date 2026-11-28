@@ -7,7 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -114,7 +114,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
 }
 
 /**
- * Rotary knob. Drag up/down to turn, double-tap to reset. [value] is in [min, max].
+ * Rotary knob. Slide left/right to turn, double-tap to reset. [value] is in [min, max].
  */
 @Composable
 fun Knob(
@@ -137,9 +137,9 @@ fun Knob(
         Canvas(
             Modifier.size(size)
                 .pointerInput(min, max) {
-                    detectVerticalDragGestures(onDragStart = { drag = (current - min) / (max - min) }) { c, dy ->
+                    detectHorizontalDragGestures(onDragStart = { drag = (current - min) / (max - min) }) { c, dx ->
                         c.consume()
-                        drag = (drag - dy / (size.toPx() * 3.2f)).coerceIn(0f, 1f)
+                        drag = (drag + dx / (size.toPx() * 3.2f)).coerceIn(0f, 1f)
                         val v = min + drag * (max - min)
                         change(if (max - min > 50) v.roundToInt().toFloat() else (v * 10).roundToInt() / 10f)
                     }

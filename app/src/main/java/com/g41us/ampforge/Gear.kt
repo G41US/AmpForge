@@ -6,7 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -191,7 +191,7 @@ private fun ControlPanel(look: AmpLook, lit: Boolean, enabled: Boolean) {
     }
 }
 
-/** Small knob printed on an amp panel. Drag up/down, double-tap resets. */
+/** Small knob printed on an amp panel. Slide left/right, double-tap resets. */
 @Composable
 fun AmpKnob(label: String, id: Int, look: AmpLook, default: Float = 5f, size: Dp = 40.dp) {
     val value = Rig[id]
@@ -203,9 +203,9 @@ fun AmpKnob(label: String, id: Int, look: AmpLook, default: Float = 5f, size: Dp
         Canvas(
             Modifier.size(size)
                 .pointerInput(id) {
-                    detectVerticalDragGestures(onDragStart = { drag = current / 10f }) { c, dy ->
+                    detectHorizontalDragGestures(onDragStart = { drag = current / 10f }) { c, dx ->
                         c.consume()
-                        drag = (drag - dy / (size.toPx() * 4f)).coerceIn(0f, 1f)
+                        drag = (drag + dx / (size.toPx() * 4f)).coerceIn(0f, 1f)
                         Rig.set(id, (drag * 100).roundToInt() / 10f)
                     }
                 }

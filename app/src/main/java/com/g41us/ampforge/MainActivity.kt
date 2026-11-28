@@ -125,6 +125,8 @@ fun App(ensurePermission: () -> Boolean) {
             2 -> PresetsScreen(pad)
             else -> SettingsScreen(pad, r)
         }
+        // Solid strip behind the status bar so scrolled content never sits under the clock and icons.
+        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top.calculateTopPadding()).background(C.bg))
         // iOS tab bar
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xF2121214))) {
             Box(Modifier.fillMaxWidth().height(0.5.dp).background(C.sep))
