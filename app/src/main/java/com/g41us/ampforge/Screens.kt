@@ -37,6 +37,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.Slider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -804,7 +805,12 @@ fun TracksScreen(pad: PaddingValues) {
                                 Text(stem.uri?.let { Uri.parse(it).lastPathSegment ?: "Imported audio" } ?: "No audio assigned",
                                     color = C.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            if (stem.uri != null) Toggle(stem.enabled, { TrackStudio.toggle(TrackStudio.selectedSong, part, it) }, tint = C.green)
+                            if (stem.uri != null) {
+                                Toggle(stem.enabled, { TrackStudio.toggle(TrackStudio.selectedSong, part, it) }, tint = C.green)
+                                Spacer(Modifier.width(6.dp))
+                                Slider(value = stem.volume, onValueChange = { TrackStudio.volume(TrackStudio.selectedSong, part, it) },
+                                    modifier = Modifier.width(76.dp), enabled = stem.enabled)
+                            }
                             Spacer(Modifier.width(8.dp))
                             PillButton("Import", { importPart = part; picker.launch(arrayOf("audio/*")) }, tint = C.blue)
                         }
