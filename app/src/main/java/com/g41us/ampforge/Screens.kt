@@ -725,6 +725,7 @@ fun PresetsScreen(pad: PaddingValues) {
 
 private fun normalizeMusicText(value: String) = value.lowercase().filter { it.isLetterOrDigit() }
 
+@Composable
 private fun PresetRow(p: Preset, divider: Boolean, onBacking: (Preset) -> Unit) {
     val amp = p.values[P.AMP_MODEL].toInt().coerceIn(0, 4)
     val look = AMPS[amp]
