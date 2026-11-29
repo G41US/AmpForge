@@ -50,7 +50,7 @@ suspend fun searchMusicBrainz(query: String): List<MusicRecording> = withContext
         connection.connectTimeout = 12000
         connection.readTimeout = 12000
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "AmpForge/1.4.6 (https://github.com/G41US/AmpForge)")
+        connection.setRequestProperty("User-Agent", "AmpForge/1.4.7 (https://github.com/G41US/AmpForge)")
         val code = connection.responseCode
         if (code !in 200..299) throw java.io.IOException("Music search service returned HTTP $code")
         val body = connection.inputStream.bufferedReader().use { it.readText() }
@@ -59,7 +59,7 @@ suspend fun searchMusicBrainz(query: String): List<MusicRecording> = withContext
             for (i in 0 until recordings.length()) {
                 val item = recordings.optJSONObject(i) ?: continue
                 val credits = item.optJSONArray("artist-credit") ?: JSONArray()
-                val artistId = credits.optJSONObject(0)?.optJSONObject("artist")?.optString("id")?.takeIf { it.isNotBlank() }
+                val artistId = credits.optJSONObject(0)?.optJSONObject("artist")?.optString("id")?.takeIf { it.isNotBlank() && it != "null" }
                 val artist = buildString {
                     for (j in 0 until credits.length()) {
                         val credit = credits.optJSONObject(j) ?: continue
