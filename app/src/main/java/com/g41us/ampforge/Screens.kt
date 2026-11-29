@@ -62,6 +62,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -669,13 +672,32 @@ private fun SongBackingTrackSheet(preset: Preset, onDismiss: () -> Unit) {
         WebView(ctx).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = true
+            settings.mediaPlaybackRequiresUserGesture = false
             webChromeClient = WebChromeClient()
             webViewClient = WebViewClient()
         }
     }
-    DisposableEffect(webView) {
-        onDispose { webView.stopLoading(); webView.destroy() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(webView, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    webView.onResume()
+                    webView.resumeTimers()
+                }
+                Lifecycle.Event.ON_PAUSE -> webView.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        webView.onResume()
+        webView.resumeTimers()
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            webView.onPause()
+            webView.stopLoading()
+            webView.destroy()
+        }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.card) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
@@ -855,8 +877,24 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
             webViewClient = WebViewClient()
         }
     }
-    DisposableEffect(webView) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(webView, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    webView.onResume()
+                    webView.resumeTimers()
+                }
+                Lifecycle.Event.ON_PAUSE -> webView.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        webView.onResume()
+        webView.resumeTimers()
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            webView.onPause()
             webView.stopLoading()
             webView.destroy()
         }
