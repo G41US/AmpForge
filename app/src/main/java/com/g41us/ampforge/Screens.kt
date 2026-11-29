@@ -551,6 +551,7 @@ object Tuner { var mute by mutableStateOf(true) }
 
 @Composable
 fun PresetsScreen(pad: PaddingValues) {
+    val context = LocalContext.current
     var naming by remember { mutableStateOf(false) }
     var backingPreset by remember { mutableStateOf<Preset?>(null) }
     var songQuery by rememberSaveable { mutableStateOf("") }
@@ -665,7 +666,7 @@ fun PresetsScreen(pad: PaddingValues) {
 
         if (tab == 0 && onlineSearched) {
             Spacer(Modifier.height(14.dp))
-            Text("ONLINE RECORDINGS", color = C.orange, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            Text("SONG MATCHES", color = C.orange, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
             if (onlineResults.isEmpty() && !onlineLoading && onlineError == null) {
                 Text("No online recording found. Try the song title only.", color = C.secondary, fontSize = 14.sp,
@@ -713,6 +714,13 @@ fun PresetsScreen(pad: PaddingValues) {
                                 }
                             }
                         }
+                        Spacer(Modifier.height(8.dp))
+                        PillButton("Search guitar presets online", {
+                            val query = "${recording.title} ${recording.artist} guitar tone preset"
+                            val searchUri = Uri.Builder().scheme("https").authority("www.google.com").path("/search")
+                                .appendQueryParameter("q", query).build()
+                            context.startActivity(Intent(Intent.ACTION_VIEW, searchUri))
+                        }, tint = C.blue)
                         if (i < onlineResults.lastIndex) Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(0.5.dp).background(C.sep))
                     }
                 }
