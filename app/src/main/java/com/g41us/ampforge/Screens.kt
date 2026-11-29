@@ -686,14 +686,15 @@ fun PresetsScreen(pad: PaddingValues) {
                             Text(recording.title, color = C.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             Text(recording.artist + (recording.firstReleaseDate?.let { " · $it" } ?: ""), color = C.secondary, fontSize = 13.sp)
                             when {
+                                // Prefer the app's reviewed local preset over a remote catalog entry for the same song.
+                                localTone != null -> {
+                                    Spacer(Modifier.height(8.dp))
+                                    PillButton("Apply local song tone", { Rig.apply(localTone) }, tint = C.orange, filled = true)
+                                }
                                 onlineTone != null -> {
                                     Text("Online tone · ${onlineTone.part}", color = C.green, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
                                     PillButton("Apply online tone", { Rig.apply(onlineTonePreset(onlineTone)) }, tint = C.orange, filled = true)
                                     Text(onlineTone.description, color = C.tertiary, fontSize = 11.sp)
-                                }
-                                localTone != null -> {
-                                    Spacer(Modifier.height(8.dp))
-                                    PillButton("Apply matching local tone", { Rig.apply(localTone) }, tint = C.orange, filled = true)
                                 }
                                 else -> {
                                     Spacer(Modifier.height(6.dp))
@@ -777,6 +778,11 @@ private fun presetSummary(p: Preset): String {
     return (listOf(amp) + fx).joinToString(" · ")
 }
 
+private fun restartYoutubeVideo(webView: WebView, onResult: (Boolean) -> Unit) {
+    val script = "(function(){var v=document.querySelector('video');if(!v)return false;try{v.currentTime=0;var p=v.play();if(p&&p.catch)p.catch(function(){});return true;}catch(e){return false;}})();"
+    webView.evaluateJavascript(script) { result -> onResult(result == "true") }
+}
+
 /**
  * Opens directly from a song preset. The selected song/artist and the instrument being
  * practised are combined into an automatic YouTube search for a backing arrangement
@@ -808,6 +814,8 @@ private fun SongBackingTrackSheet(preset: Preset, onDismiss: () -> Unit) {
             webViewClient = WebViewClient()
         }
     }
+    var playbackMessage by remember { mutableStateOf("") }
+    var playbackMessage by remember { mutableStateOf("") }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(webView, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -843,6 +851,12 @@ private fun SongBackingTrackSheet(preset: Preset, onDismiss: () -> Unit) {
             }
             Text("Searching this song for a backing track without ${instruments[instrument].lowercase()}…",
                 color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+            PillButton("Restart track from beginning", {
+                restartYoutubeVideo(webView) { restarted ->
+                    playbackMessage = if (restarted) "Restarted from 0:00." else "Open a video first, then restart."
+                }
+            }, tint = C.orange, filled = true)
+            if (playbackMessage.isNotBlank()) Text(playbackMessage, color = C.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             AndroidView(
                 factory = { webView },
                 modifier = Modifier.fillMaxWidth().height(520.dp),
@@ -1003,7 +1017,7 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
         WebView(ctx).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = true
+            settings.mediaPlaybackRequiresUserGesture = false
             webChromeClient = WebChromeClient()
             webViewClient = WebViewClient()
         }
@@ -1072,6 +1086,12 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
         if (searchUrl != null) {
             Text("Search results", color = C.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(vertical = 8.dp))
+            PillButton("Restart track from beginning", {
+                restartYoutubeVideo(webView) { restarted ->
+                    playbackMessage = if (restarted) "Restarted from 0:00." else "Open a video first, then restart."
+                }
+            }, tint = C.orange, filled = true)
+            if (playbackMessage.isNotBlank()) Text(playbackMessage, color = C.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             AndroidView(
                 factory = { webView },
                 modifier = Modifier.fillMaxWidth().height(560.dp),
