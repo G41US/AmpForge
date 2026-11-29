@@ -162,14 +162,23 @@ suspend fun fetchMusicBrainzArtistGenres(artistId: String?): List<String> = with
 
 private fun normalizedToneText(value: String) = value.lowercase().filter(Char::isLetterOrDigit)
 
+private fun normalizedArtistText(value: String): String =
+    normalizedToneText(value.substringBefore(" feat").substringBefore(" ft.").substringBefore(" featuring "))
+
+/** Prefer recording MBID, then match title and artist robustly across recording credits/version suffixes. */
 fun findOnlineTone(entries: List<OnlineToneEntry>, recording: MusicRecording): OnlineToneEntry? {
+    entries.firstOrNull { it.recordingMbid?.isNotBlank() == true && it.recordingMbid == recording.id }?.let { return it }
     val title = normalizedToneText(recording.title)
-    val artist = normalizedToneText(recording.artist)
+    val artist = normalizedArtistText(recording.artist)
+    if (title.isBlank() || artist.isBlank()) return null
     return entries.firstOrNull { tone ->
         val toneTitle = normalizedToneText(tone.title)
-        val toneArtist = normalizedToneText(tone.artist)
-        (tone.recordingMbid != null && tone.recordingMbid == recording.id) ||
-            (toneTitle == title && (toneArtist == artist || toneArtist.contains(artist) || artist.contains(toneArtist)))
+        val toneArtist = normalizedArtistText(tone.artist)
+        val titleMatches = toneTitle == title ||
+            (toneTitle.length >= 6 && title.length >= 6 && (toneTitle.contains(title) || title.contains(toneTitle)))
+        val artistMatches = toneArtist == artist ||
+            (toneArtist.length >= 5 && artist.length >= 5 && (toneArtist.contains(artist) || artist.contains(toneArtist)))
+        titleMatches && artistMatches
     }
 }
 
@@ -335,6 +344,7 @@ object Rig {
     /** Song tones: our best match for the recorded guitar sound, not official artist presets. */
     val songPresets: List<Preset> = listOf(
         song("Back in Black", "AC/DC", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 6.5f, P.MID to 6.5f, P.TREBLE to 6.5f, P.PRESENCE to 6f, P.CAB_TYPE to 2f, P.REV_MIX to 1.5f),
+        song("Dangerous Woman", "Ariana Grande", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 3.8f, P.BASS to 4.8f, P.MID to 5.1f, P.TREBLE to 6.2f, P.PRESENCE to 5.4f, P.CAB_TYPE to 0f, P.CHORUS_ON to 1f, P.CHORUS_RATE to 2.4f, P.CHORUS_DEPTH to 2.8f, P.CHORUS_MIX to 2.2f, P.DELAY_ON to 1f, P.DELAY_TIME to 360f, P.DELAY_FB to 2f, P.DELAY_MIX to 1.8f, P.REV_ON to 1f, P.REV_SIZE to 5.8f, P.REV_DAMP to 4f, P.REV_MIX to 3f),
         song("Thunderstruck", "AC/DC", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 6f, P.MID to 7f, P.TREBLE to 6.5f, P.CAB_TYPE to 2f, P.REV_MIX to 2f),
         song("Smoke on the Water", "Deep Purple", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 7f, P.MID to 7f, P.TREBLE to 5.5f, P.CAB_TYPE to 2f, P.REV_MIX to 2f),
         song("Paranoid", "Black Sabbath", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 8.5f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 4f, P.MID to 6f, P.TREBLE to 4.5f, P.CAB_TYPE to 2f),
