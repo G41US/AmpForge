@@ -15,6 +15,71 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URLEncoder
+import java.net.URL
+
+
+data class MusicRecording(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val firstReleaseDate: String?,
+    val durationMs: Int?,
+)
+
+private var lastMusicBrainzRequestAt = 0L
+
+/** Online recording/version lookup using the public MusicBrainz metadata API. */
+suspend fun searchMusicBrainz(query: String): List<MusicRecording> = withContext(Dispatchers.IO) {
+    val clean = query.trim()
+    require(clean.isNotEmpty()) { "Enter a song title first." }
+    val waitMs = synchronized(MusicRecording::class.java) {
+        (1000L - (System.currentTimeMillis() - lastMusicBrainzRequestAt)).coerceAtLeast(0L)
+    }
+    if (waitMs > 0) kotlinx.coroutines.delay(waitMs)
+    synchronized(MusicRecording::class.java) { lastMusicBrainzRequestAt = System.currentTimeMillis() }
+
+    val luceneText = clean.replace("\\\\", "\\\\\\\\").replace("\\", "\\\\").replace("\\"", "\\\\\\\" )
+    val queryValue = "recording:\\\"$luceneText\\\""
+    val encoded = URLEncoder.encode(queryValue, "UTF-8")
+    val connection = (URL("https://musicbrainz.org/ws/2/recording/?query=$encoded&fmt=json&limit=20").openConnection() as HttpURLConnection)
+    try {
+        connection.requestMethod = "GET"
+        connection.connectTimeout = 12000
+        connection.readTimeout = 12000
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty("User-Agent", "AmpForge/1.4.6 (https://github.com/G41US/AmpForge)")
+        val code = connection.responseCode
+        if (code !in 200..299) throw java.io.IOException("Music search service returned HTTP $code")
+        val body = connection.inputStream.bufferedReader().use { it.readText() }
+        val recordings = JSONObject(body).optJSONArray("recordings") ?: JSONArray()
+        buildList {
+            for (i in 0 until recordings.length()) {
+                val item = recordings.optJSONObject(i) ?: continue
+                val credits = item.optJSONArray("artist-credit") ?: JSONArray()
+                val artist = buildString {
+                    for (j in 0 until credits.length()) {
+                        val credit = credits.optJSONObject(j) ?: continue
+                        val artistObject = credit.optJSONObject("artist")
+                        append(credit.optString("name").ifBlank { artistObject?.optString("name").orEmpty() })
+                        append(credit.optString("joinphrase"))
+                    }
+                }.trim()
+                val title = item.optString("title").trim()
+                if (title.isNotEmpty()) add(MusicRecording(
+                    id = item.optString("id"),
+                    title = title,
+                    artist = artist.ifBlank { "Unknown artist" },
+                    firstReleaseDate = item.optString("first-release-date").takeIf { it.isNotBlank() },
+                    durationMs = item.optInt("length", 0).takeIf { it > 0 },
+                ))
+            }
+        }
+    } finally {
+        connection.disconnect()
+    }
+}
 
 data class Preset(val name: String, val values: FloatArray, val model: String? = null, val ir: String? = null, val builtIn: Boolean = false,
                   val artist: String? = null, val category: String = "Mine")
