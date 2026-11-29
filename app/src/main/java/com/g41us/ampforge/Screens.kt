@@ -815,7 +815,6 @@ private fun SongBackingTrackSheet(preset: Preset, onDismiss: () -> Unit) {
         }
     }
     var playbackMessage by remember { mutableStateOf("") }
-    var playbackMessage by remember { mutableStateOf("") }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(webView, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1022,6 +1021,7 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
             webViewClient = WebViewClient()
         }
     }
+    var playbackMessage by remember { mutableStateOf("") }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(webView, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
