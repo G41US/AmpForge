@@ -723,7 +723,6 @@ fun PresetsScreen(pad: PaddingValues) {
     backingPreset?.let { selected -> SongBackingTrackSheet(selected, onDismiss = { backingPreset = null }) }
 }
 
-@Composable
 private fun normalizeMusicText(value: String) = value.lowercase().filter { it.isLetterOrDigit() }
 
 private fun PresetRow(p: Preset, divider: Boolean, onBacking: (Preset) -> Unit) {
