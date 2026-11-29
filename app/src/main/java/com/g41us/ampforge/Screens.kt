@@ -656,7 +656,6 @@ fun PresetsScreen(pad: PaddingValues) {
             Text("No local tone found. Try a shorter title or artist name.", color = C.secondary, fontSize = 14.sp,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp))
         }
-    }
     if (tab == 0 && onlineSearched) {
         Spacer(Modifier.height(14.dp))
         Text("ONLINE RECORDINGS", color = C.orange, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
@@ -689,13 +688,16 @@ fun PresetsScreen(pad: PaddingValues) {
         }
         Text("Recording and artist metadata from MusicBrainz. Online results identify versions; they do not contain guitar tone settings.", color = C.tertiary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
     }
+    }
     backingPreset?.let { selected ->
         SongBackingTrackSheet(selected, onDismiss = { backingPreset = null })
     }
 }
 
 @Composable
-private fun normalizeMusicText(value: String) = value.lowercase().filter { it.isLetterOrDigit() }\n\nprivate fun PresetRow(p: Preset, divider: Boolean, onBacking: (Preset) -> Unit) {
+private fun normalizeMusicText(value: String) = value.lowercase().filter { it.isLetterOrDigit() }
+
+private fun PresetRow(p: Preset, divider: Boolean, onBacking: (Preset) -> Unit) {
     val amp = p.values[P.AMP_MODEL].toInt().coerceIn(0, 4)
     val look = AMPS[amp]
     val current = p.name == Rig.presetName
