@@ -555,11 +555,15 @@ fun PresetsScreen(pad: PaddingValues) {
     var backingPreset by remember { mutableStateOf<Preset?>(null) }
     var songQuery by rememberSaveable { mutableStateOf("") }
     var onlineResults by remember { mutableStateOf<List<MusicRecording>>(emptyList()) }
+    var onlineToneEntries by remember { mutableStateOf<List<OnlineToneEntry>>(emptyList()) }
     var onlineLoading by remember { mutableStateOf(false) }
     var onlineError by remember { mutableStateOf<String?>(null) }
+    var libraryError by remember { mutableStateOf<String?>(null) }
     var onlineSearched by rememberSaveable { mutableStateOf(false) }
+    var generatingId by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+
     ScreenColumn(pad) {
         LargeTitle("Presets", Rig.presetName) { PillButton("Save", { naming = true; tab = 2 }, icon = Icons.plus) }
         Spacer(Modifier.height(12.dp))
@@ -582,24 +586,30 @@ fun PresetsScreen(pad: PaddingValues) {
                         },
                     )
                     if (songQuery.isNotEmpty()) {
-                        Text("Clear", color = C.orange, fontSize = 13.sp, modifier = Modifier.clickable { songQuery = "" }.padding(start = 10.dp))
+                        Text("Clear", color = C.orange, fontSize = 13.sp, modifier = Modifier.clickable {
+                            songQuery = ""; onlineResults = emptyList(); onlineSearched = false; onlineError = null
+                        }.padding(start = 10.dp))
                     }
                 }
             }
-        }
-        if (tab == 0) {
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 PillButton(if (onlineLoading) "Searching online…" else "Search online", {
                     if (!onlineLoading && songQuery.isNotBlank()) {
                         onlineLoading = true
                         onlineError = null
+                        libraryError = null
                         onlineResults = emptyList()
+                        onlineToneEntries = emptyList()
                         onlineSearched = true
                         scope.launch {
-                            try { onlineResults = searchMusicBrainz(songQuery) }
-                            catch (e: Exception) { onlineError = e.message ?: "Online search failed. Check your connection and try again." }
-                            finally { onlineLoading = false }
+                            try {
+                                onlineResults = searchMusicBrainz(songQuery)
+                                try { onlineToneEntries = fetchOnlineToneLibrary() }
+                                catch (e: Exception) { libraryError = "Online tone library is unavailable right now." }
+                            } catch (e: Exception) {
+                                onlineError = e.message ?: "Online search failed. Check your connection and try again."
+                            } finally { onlineLoading = false }
                         }
                     }
                 }, tint = C.orange, filled = true)
@@ -630,7 +640,7 @@ fun PresetsScreen(pad: PaddingValues) {
         } else allList
         Text(
             when (tab) {
-                0 -> if (songQuery.isBlank()) "Tone approximations for recordings. Search a title to compare artists and versions." else "${list.size} matching tone preset(s) · choose the recording/artist you mean."
+                0 -> if (songQuery.isBlank()) "Built-in tone approximations. Search locally or find recordings online." else "${list.size} local tone preset(s)."
                 1 -> "Starting points for every style."
                 else -> if (list.isEmpty()) "Dial in a sound you love, then tap Save." else "Your saved rigs."
             },
@@ -642,56 +652,75 @@ fun PresetsScreen(pad: PaddingValues) {
                     list.groupBy { it.name }.forEach { (title, versions) ->
                         Text(title, color = C.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.fillMaxWidth().background(C.card2).padding(horizontal = 14.dp, vertical = 9.dp))
-                        versions.forEachIndexed { i, p ->
-                            PresetRow(p, i < versions.lastIndex, onBacking = { backingPreset = it })
-                        }
+                        versions.forEachIndexed { i, p -> PresetRow(p, i < versions.lastIndex, onBacking = { backingPreset = it }) }
                     }
                 } else {
-                    list.forEachIndexed { i, p ->
-                        PresetRow(p, i < list.lastIndex, onBacking = { backingPreset = it })
-                    }
+                    list.forEachIndexed { i, p -> PresetRow(p, i < list.lastIndex, onBacking = { backingPreset = it }) }
                 }
             }
         } else if (tab == 0 && songQuery.isNotBlank()) {
-            Text("No local tone found. Try a shorter title or artist name.", color = C.secondary, fontSize = 14.sp,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp))
+            Text("No local tone found. Search online to find recordings and available tones.", color = C.secondary, fontSize = 14.sp,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
         }
-    if (tab == 0 && onlineSearched) {
-        Spacer(Modifier.height(14.dp))
-        Text("ONLINE RECORDINGS", color = C.orange, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-        if (onlineResults.isEmpty() && !onlineLoading && onlineError == null) {
-            Text("No online recording found. Try the song title only.", color = C.secondary, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
-        }
-        if (onlineResults.isNotEmpty()) Card {
-            Column {
-                onlineResults.forEachIndexed { i, recording ->
-                    val titleKey = normalizeMusicText(recording.title)
-                    val artistKey = normalizeMusicText(recording.artist)
-                    val localTone = Rig.songPresets.firstOrNull { preset ->
-                        normalizeMusicText(preset.name) == titleKey &&
-                            normalizeMusicText(preset.artist.orEmpty()).let { it == artistKey || it.contains(artistKey) || artistKey.contains(it) }
-                    }
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-                        Text(recording.title, color = C.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(recording.artist + (recording.firstReleaseDate?.let { " · $it" } ?: ""), color = C.secondary, fontSize = 13.sp)
-                        if (localTone != null) {
-                            Spacer(Modifier.height(8.dp))
-                            PillButton("Apply matching tone", { Rig.apply(localTone) }, tint = C.orange, filled = true)
-                        } else {
-                            Spacer(Modifier.height(5.dp))
-                            Text("Online recording found · no exact local tone yet", color = C.tertiary, fontSize = 12.sp)
+
+        if (tab == 0 && onlineSearched) {
+            Spacer(Modifier.height(14.dp))
+            Text("ONLINE RECORDINGS", color = C.orange, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+            if (onlineResults.isEmpty() && !onlineLoading && onlineError == null) {
+                Text("No online recording found. Try the song title only.", color = C.secondary, fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
+            }
+            libraryError?.let { Text(it, color = C.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) }
+            if (onlineResults.isNotEmpty()) Card {
+                Column {
+                    onlineResults.forEachIndexed { i, recording ->
+                        val titleKey = normalizeMusicText(recording.title)
+                        val artistKey = normalizeMusicText(recording.artist)
+                        val localTone = Rig.songPresets.firstOrNull { preset ->
+                            normalizeMusicText(preset.name) == titleKey &&
+                                normalizeMusicText(preset.artist.orEmpty()).let { it == artistKey || it.contains(artistKey) || artistKey.contains(it) }
                         }
+                        val onlineTone = findOnlineTone(onlineToneEntries, recording)
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
+                            Text(recording.title, color = C.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(recording.artist + (recording.firstReleaseDate?.let { " · $it" } ?: ""), color = C.secondary, fontSize = 13.sp)
+                            when {
+                                onlineTone != null -> {
+                                    Text("Online tone · ${onlineTone.part}", color = C.green, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+                                    PillButton("Apply online tone", { Rig.apply(onlineTonePreset(onlineTone)) }, tint = C.orange, filled = true)
+                                    Text(onlineTone.description, color = C.tertiary, fontSize = 11.sp)
+                                }
+                                localTone != null -> {
+                                    Spacer(Modifier.height(8.dp))
+                                    PillButton("Apply matching local tone", { Rig.apply(localTone) }, tint = C.orange, filled = true)
+                                }
+                                else -> {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text("No exact tone in the library yet.", color = C.tertiary, fontSize = 12.sp)
+                                    PillButton(if (generatingId == recording.id) "Generating…" else "Generate closest starter tone", {
+                                        if (generatingId == null) {
+                                            generatingId = recording.id
+                                            scope.launch {
+                                                val genres = try { fetchMusicBrainzArtistGenres(recording.artistId) } catch (_: Exception) { emptyList() }
+                                                Rig.apply(generateClosestTone(recording, genres))
+                                                Rig.message = "Generated an approximate starter tone. Adjust it to your guitar and amp."
+                                                generatingId = null
+                                            }
+                                        }
+                                    }, tint = C.orange, filled = true)
+                                }
+                            }
+                        }
+                        if (i < onlineResults.lastIndex) Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(0.5.dp).background(C.sep))
                     }
-                    if (i < onlineResults.lastIndex) Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(0.5.dp).background(C.sep))
                 }
             }
+            Text("MusicBrainz identifies recordings. AmpForge tones are curated settings or clearly labeled generated approximations—not official artist presets or audio-analyzed matches.",
+                color = C.tertiary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
         }
-        Text("Recording and artist metadata from MusicBrainz. Online results identify versions; they do not contain guitar tone settings.", color = C.tertiary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
     }
-    }
-    backingPreset?.let { selected ->
-        SongBackingTrackSheet(selected, onDismiss = { backingPreset = null })
-    }
+    backingPreset?.let { selected -> SongBackingTrackSheet(selected, onDismiss = { backingPreset = null }) }
 }
 
 @Composable
