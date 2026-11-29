@@ -553,11 +553,35 @@ object Tuner { var mute by mutableStateOf(true) }
 fun PresetsScreen(pad: PaddingValues) {
     var naming by remember { mutableStateOf(false) }
     var backingPreset by remember { mutableStateOf<Preset?>(null) }
+    var songQuery by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     ScreenColumn(pad) {
         LargeTitle("Presets", Rig.presetName) { PillButton("Save", { naming = true; tab = 2 }, icon = Icons.plus) }
         Spacer(Modifier.height(12.dp))
         Segmented(listOf("Songs", "Styles", "Mine"), tab, { tab = it })
+        if (tab == 0) {
+            Spacer(Modifier.height(10.dp))
+            Card {
+                Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("⌕", color = C.orange, fontSize = 24.sp, modifier = Modifier.padding(end = 8.dp))
+                    BasicTextField(
+                        value = songQuery,
+                        onValueChange = { songQuery = it },
+                        singleLine = true,
+                        textStyle = TextStyle(color = C.label, fontSize = 16.sp),
+                        cursorBrush = SolidColor(C.orange),
+                        modifier = Modifier.weight(1f),
+                        decorationBox = { inner ->
+                            if (songQuery.isEmpty()) Text("Search song title or artist", color = C.tertiary, fontSize = 15.sp)
+                            inner()
+                        },
+                    )
+                    if (songQuery.isNotEmpty()) {
+                        Text("Clear", color = C.orange, fontSize = 13.sp, modifier = Modifier.clickable { songQuery = "" }.padding(start = 10.dp))
+                    }
+                }
+            }
+        }
         if (naming) {
             var text by remember { mutableStateOf("") }
             Spacer(Modifier.height(12.dp))
@@ -572,10 +596,17 @@ fun PresetsScreen(pad: PaddingValues) {
                 }
             }
         }
-        val list = when (tab) { 0 -> Rig.songPresets; 1 -> Rig.stylePresets; else -> Rig.userPresets }
+        val allList = when (tab) { 0 -> Rig.songPresets; 1 -> Rig.stylePresets; else -> Rig.userPresets }
+        val list = if (tab == 0 && songQuery.isNotBlank()) {
+            val terms = songQuery.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+            Rig.songPresets.filter { p ->
+                val searchable = "${p.name} ${p.artist.orEmpty()}".lowercase()
+                terms.all { it in searchable }
+            }
+        } else allList
         Text(
             when (tab) {
-                0 -> "Tones matched to famous recordings. Pick one and play along."
+                0 -> if (songQuery.isBlank()) "Tone approximations for recordings. Search a title to compare artists and versions." else "${list.size} matching tone preset(s) · choose the recording/artist you mean."
                 1 -> "Starting points for every style."
                 else -> if (list.isEmpty()) "Dial in a sound you love, then tap Save." else "Your saved rigs."
             },
@@ -583,10 +614,23 @@ fun PresetsScreen(pad: PaddingValues) {
         )
         if (list.isNotEmpty()) Card {
             Column {
-                list.forEachIndexed { i, p ->
-                    PresetRow(p, i < list.lastIndex, onBacking = { backingPreset = it })
+                if (tab == 0 && songQuery.isNotBlank()) {
+                    list.groupBy { it.name }.forEach { (title, versions) ->
+                        Text(title, color = C.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.fillMaxWidth().background(C.card2).padding(horizontal = 14.dp, vertical = 9.dp))
+                        versions.forEachIndexed { i, p ->
+                            PresetRow(p, i < versions.lastIndex, onBacking = { backingPreset = it })
+                        }
+                    }
+                } else {
+                    list.forEachIndexed { i, p ->
+                        PresetRow(p, i < list.lastIndex, onBacking = { backingPreset = it })
+                    }
                 }
             }
+        } else if (tab == 0 && songQuery.isNotBlank()) {
+            Text("No local tone found. Try a shorter title or artist name.", color = C.secondary, fontSize = 14.sp,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp))
         }
     }
     backingPreset?.let { selected ->
