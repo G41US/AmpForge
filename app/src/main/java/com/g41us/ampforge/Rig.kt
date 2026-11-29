@@ -447,6 +447,16 @@ object Rig {
         song("Seven Nation Army (solo tone)", "The White Stripes", P.AMP_MODEL to LEAD, P.AMP_GAIN to 7f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 5f, P.MID to 6f, P.CAB_TYPE to 2f),
     )
 
+        // Alternate recordings/versions are separate entries so a title search can disambiguate artists.
+        song("Tennessee Whiskey", "George Jones", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4.5f, P.TREBLE to 7f, P.PRESENCE to 6.5f, P.CAB_TYPE to 0f, P.REV_MIX to 2f),
+        song("Hallelujah", "Leonard Cohen", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 3.5f, P.MID to 5.5f, P.TREBLE to 5.5f, P.CAB_TYPE to 0f, P.REV_MIX to 3.5f),
+        song("Hallelujah", "Jeff Buckley", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 2.5f, P.CHORUS_MIX to 1.5f, P.DELAY_ON to 1f, P.DELAY_TIME to 420f, P.DELAY_MIX to 2f, P.REV_MIX to 4f),
+        song("Hurt", "Nine Inch Nails", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 5f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 2f, P.MID to 6f, P.CAB_TYPE to 1f, P.REV_MIX to 1.5f),
+        song("Hurt", "Johnny Cash", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 3.5f, P.TREBLE to 5.5f, P.CAB_TYPE to 0f, P.REV_MIX to 3.5f),
+        song("The Sound of Silence", "Disturbed", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.MID to 6f, P.DELAY_ON to 1f, P.DELAY_TIME to 430f, P.DELAY_FB to 3f, P.DELAY_MIX to 2.5f, P.REV_SIZE to 8f, P.REV_MIX to 5f),
+        song("I Will Always Love You", "Dolly Parton", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.TREBLE to 6f, P.CAB_TYPE to 0f, P.REV_MIX to 3f),
+        song("I Will Always Love You", "Whitney Houston", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 3f, P.CHORUS_MIX to 2f, P.DELAY_ON to 1f, P.DELAY_TIME to 400f, P.DELAY_MIX to 2f, P.REV_MIX to 4f),
+
     val stylePresets: List<Preset> = listOf(
         style("Glass Clean", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.TREBLE to 6.5f, P.PRESENCE to 6f, P.CAB_TYPE to 0f, P.REV_MIX to 3f, P.REV_SIZE to 6f),
         style("Highlife Sparkle", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.TREBLE to 7f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 4f, P.CHORUS_MIX to 3f, P.CAB_TYPE to 0f, P.REV_MIX to 2f),
