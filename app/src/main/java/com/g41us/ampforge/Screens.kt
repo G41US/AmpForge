@@ -2,6 +2,9 @@ package com.g41us.ampforge
 
 import android.content.Intent
 import android.net.Uri
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebChromeClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -28,6 +31,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.onDispose
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +44,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -544,6 +550,7 @@ object Tuner { var mute by mutableStateOf(true) }
 @Composable
 fun PresetsScreen(pad: PaddingValues) {
     var naming by remember { mutableStateOf(false) }
+    var backingPreset by remember { mutableStateOf<Preset?>(null) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     ScreenColumn(pad) {
         LargeTitle("Presets", Rig.presetName) { PillButton("Save", { naming = true; tab = 2 }, icon = Icons.plus) }
@@ -575,15 +582,18 @@ fun PresetsScreen(pad: PaddingValues) {
         if (list.isNotEmpty()) Card {
             Column {
                 list.forEachIndexed { i, p ->
-                    PresetRow(p, i < list.lastIndex)
+                    PresetRow(p, i < list.lastIndex, onBacking = { backingPreset = it })
                 }
             }
         }
     }
+    backingPreset?.let { selected ->
+        SongBackingTrackSheet(selected, onDismiss = { backingPreset = null })
+    }
 }
 
 @Composable
-private fun PresetRow(p: Preset, divider: Boolean) {
+private fun PresetRow(p: Preset, divider: Boolean, onBacking: (Preset) -> Unit) {
     val amp = p.values[P.AMP_MODEL].toInt().coerceIn(0, 4)
     val look = AMPS[amp]
     val current = p.name == Rig.presetName
@@ -604,6 +614,10 @@ private fun PresetRow(p: Preset, divider: Boolean) {
             Column(Modifier.weight(1f)) {
                 Text(p.name, color = if (current) C.orange else C.label, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(listOfNotNull(p.artist, presetSummary(p)).joinToString(" · "), color = C.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (p.category == "Songs") {
+                Spacer(Modifier.width(6.dp))
+                PillButton("Backing", { onBacking(p) }, tint = C.orange)
             }
             if (current) Icon(Icons.check, null, tint = C.orange, modifier = Modifier.size(20.dp))
             if (!p.builtIn) {
@@ -628,6 +642,64 @@ private fun presetSummary(p: Preset): String {
         if (v[P.REV_ON] > 0.5f && v[P.REV_MIX] > 0.5f) add("Reverb")
     }
     return (listOf(amp) + fx).joinToString(" · ")
+}
+
+/**
+ * Opens directly from a song preset. The selected song/artist and the instrument being
+ * practised are combined into an automatic YouTube search for a backing arrangement
+ * with that instrument removed.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SongBackingTrackSheet(preset: Preset, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var instrument by rememberSaveable(preset.name) { mutableIntStateOf(0) }
+    // Searches for arrangements that leave the selected part out, so the player can perform it.
+    val instruments = listOf("Electric guitar", "Electric rhythm", "Electric lead / solo", "Acoustic guitar", "Bass")
+    val querySuffix = listOf(
+        "backing track no electric guitar",
+        "backing track no rhythm electric guitar",
+        "backing track no lead electric guitar no guitar solo",
+        "backing track no acoustic guitar",
+        "backing track no bass",
+    )
+    val query = "${preset.name} ${preset.artist.orEmpty()} ${querySuffix[instrument]}"
+    val searchUrl = Uri.parse("https://www.youtube.com/results")
+        .buildUpon().appendQueryParameter("search_query", query).build().toString()
+    val webView = remember(ctx) {
+        WebView(ctx).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = true
+            webChromeClient = WebChromeClient()
+            webViewClient = WebViewClient()
+        }
+    }
+    DisposableEffect(webView) {
+        onDispose { webView.stopLoading(); webView.destroy() }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.card) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Text(preset.name, color = C.label, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text(preset.artist.orEmpty(), color = C.secondary, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+            Text("I play (remove this part from the track)", color = C.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                instruments.forEachIndexed { index, label ->
+                    PillButton(label, { instrument = index }, tint = C.orange, filled = instrument == index)
+                }
+            }
+            Text("Searching this song for a backing track without ${instruments[instrument].lowercase()}…",
+                color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
+            AndroidView(
+                factory = { webView },
+                modifier = Modifier.fillMaxWidth().height(520.dp),
+                update = { view -> if (view.tag != searchUrl) { view.tag = searchUrl; view.loadUrl(searchUrl) } },
+            )
+            Text("Choose a matching result in YouTube's player. AmpForge searches for the selected instrument to be removed; track availability depends on what has been uploaded.",
+                color = C.tertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
 }
 
 // ============================================================================ Settings
@@ -749,4 +821,102 @@ private fun UpdateRow() {
             }
         })
     })
+}
+
+
+/** Search YouTube for a requested song and guitar-practice arrangement; playback stays in YouTube's standard player. */
+@Composable
+fun BackingTrackSearchScreen(pad: PaddingValues) {
+    val ctx = LocalContext.current
+    var song by rememberSaveable { mutableStateOf("") }
+    var part by rememberSaveable { mutableIntStateOf(0) }
+    var searchUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    val options = listOf(
+        "Backing track",
+        "No guitar",
+        "Rhythm guitar",
+        "Lead guitar",
+        "Solo / lead",
+        "Bass + drums",
+    )
+    val terms = listOf(
+        "guitar backing track",
+        "backing track no guitar",
+        "rhythm guitar backing track",
+        "lead guitar backing track",
+        "guitar solo backing track",
+        "bass drums backing track",
+    )
+    val webView = remember(ctx) {
+        WebView(ctx).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = true
+            webChromeClient = WebChromeClient()
+            webViewClient = WebViewClient()
+        }
+    }
+    DisposableEffect(webView) {
+        onDispose {
+            webView.stopLoading()
+            webView.destroy()
+        }
+    }
+    ScreenColumn(pad) {
+        LargeTitle("Backing Tracks", "Search any song")
+        Text(
+            "Enter a song and choose the guitar part or backing arrangement. AmpForge searches for it automatically; choose a result and play it in the standard YouTube player.",
+            color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
+        )
+        Card {
+            Column(Modifier.padding(14.dp)) {
+                BasicTextField(
+                    song, { song = it.take(120) }, singleLine = true,
+                    textStyle = TextStyle(color = C.label, fontSize = 16.sp),
+                    cursorBrush = SolidColor(C.orange),
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card2).padding(12.dp),
+                    decorationBox = { inner ->
+                        if (song.isEmpty()) Text("Song title and artist", color = C.tertiary, fontSize = 16.sp)
+                        inner()
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    options.forEachIndexed { index, label ->
+                        PillButton(label, { part = index }, tint = C.orange, filled = part == index)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                PillButton(
+                    "Search backing tracks",
+                    {
+                        if (song.isNotBlank()) {
+                            val query = "${song.trim()} ${terms[part]}"
+                            searchUrl = Uri.parse("https://www.youtube.com/results")
+                                .buildUpon().appendQueryParameter("search_query", query).build().toString()
+                        }
+                    },
+                    filled = true, icon = Icons.presets,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (searchUrl != null) {
+            Text("Search results", color = C.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(vertical = 8.dp))
+            AndroidView(
+                factory = { webView },
+                modifier = Modifier.fillMaxWidth().height(560.dp),
+                update = { view ->
+                    val url = searchUrl
+                    if (url != null && view.tag != url) {
+                        view.tag = url
+                        view.loadUrl(url)
+                    }
+                },
+            )
+            Text("Results and playback are served by YouTube. The video player stays visible and uses its normal controls and ads.",
+                color = C.tertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+        }
+    }
 }

@@ -247,7 +247,7 @@ void Chain::processChunk(const float* in, float* out, int n) {
         }
         if (cabOn) x = cab_.process(x);
         // Gate again after the amp: amp compression would otherwise hold the hissy tail up.
-        x *= gateGain_[i];
+        x *= std::max(gateGain_[i], 0.28f);
         if (p[kDehiss] > 0.05f && (driveOn || model != kClean || useNam)) x = fizz_.process(x, gateKey_[i]);
         float l = x, r = x;
         if (chorusOn) chorus_.process(x, 0.2f + p[kChorusRate] * 0.5f, p[kChorusDepth] / 10.0f, p[kChorusMix] / 10.0f, l, r);
