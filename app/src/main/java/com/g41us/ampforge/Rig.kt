@@ -40,7 +40,7 @@ suspend fun searchMusicBrainz(query: String): List<MusicRecording> = withContext
     if (waitMs > 0) kotlinx.coroutines.delay(waitMs)
     synchronized(MusicRecording::class.java) { lastMusicBrainzRequestAt = System.currentTimeMillis() }
 
-    val luceneText = clean.replace("\\\\", "\\\\\\\\").replace("\\", "\\\\").replace("\\"", "\\\\\\\" )
+    val luceneText = clean.replace("\\", "\\\\").replace("\"", "\\\\\"")
     val queryValue = "recording:\\\"$luceneText\\\""
     val encoded = URLEncoder.encode(queryValue, "UTF-8")
     val connection = (URL("https://musicbrainz.org/ws/2/recording/?query=$encoded&fmt=json&limit=20").openConnection() as HttpURLConnection)
