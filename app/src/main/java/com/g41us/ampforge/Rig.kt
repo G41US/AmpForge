@@ -35,55 +35,82 @@ private var lastMusicBrainzRequestAt = 0L
 suspend fun searchMusicBrainz(query: String): List<MusicRecording> = withContext(Dispatchers.IO) {
     val clean = query.trim()
     require(clean.isNotEmpty()) { "Enter a song title first." }
-    val waitMs = synchronized(MusicRecording::class.java) {
-        (1000L - (System.currentTimeMillis() - lastMusicBrainzRequestAt)).coerceAtLeast(0L)
-    }
-    if (waitMs > 0) kotlinx.coroutines.delay(waitMs)
-    synchronized(MusicRecording::class.java) { lastMusicBrainzRequestAt = System.currentTimeMillis() }
 
     val luceneText = clean.replace("\\", "\\\\").replace("\"", "\\\"")
     val queryValue = "recording:\"$luceneText\""
     val encoded = URLEncoder.encode(queryValue, "UTF-8")
-    val connection = (URL("https://musicbrainz.org/ws/2/recording/?query=$encoded&fmt=json&limit=20").openConnection() as HttpURLConnection)
-    try {
-        connection.requestMethod = "GET"
-        connection.connectTimeout = 12000
-        connection.readTimeout = 12000
-        connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "AmpForge/1.4.7 (https://github.com/G41US/AmpForge)")
-        val code = connection.responseCode
-        if (code !in 200..299) throw java.io.IOException("Music search service returned HTTP $code")
-        val body = connection.inputStream.bufferedReader().use { it.readText() }
-        val recordings = JSONObject(body).optJSONArray("recordings") ?: JSONArray()
-        buildList {
-            for (i in 0 until recordings.length()) {
-                val item = recordings.optJSONObject(i) ?: continue
-                val credits = item.optJSONArray("artist-credit") ?: JSONArray()
-                val artistId = credits.optJSONObject(0)?.optJSONObject("artist")?.optString("id")?.takeIf { it.isNotBlank() && it != "null" }
-                val artist = buildString {
-                    for (j in 0 until credits.length()) {
-                        val credit = credits.optJSONObject(j) ?: continue
-                        val artistObject = credit.optJSONObject("artist")
-                        append(credit.optString("name").ifBlank { artistObject?.optString("name").orEmpty() })
-                        append(credit.optString("joinphrase"))
-                    }
-                }.trim()
-                val title = item.optString("title").trim()
-                if (title.isNotEmpty()) add(MusicRecording(
-                    id = item.optString("id"),
-                    title = title,
-                    artist = artist.ifBlank { "Unknown artist" },
-                    firstReleaseDate = item.optString("first-release-date").takeIf { it.isNotBlank() },
-                    durationMs = item.optInt("length", 0).takeIf { it > 0 },
-                    artistId = artistId,
-                ))
-            }
-        }
-    } finally {
-        connection.disconnect()
-    }
-}
+    val requestUrl = "https://musicbrainz.org/ws/2/recording/?query=$encoded&fmt=json&limit=20"
+    var attempt = 0
+    var lastTemporaryCode = 0
 
+    while (attempt < 3) {
+        val waitMs = synchronized(MusicRecording::class.java) {
+            (1000L - (System.currentTimeMillis() - lastMusicBrainzRequestAt)).coerceAtLeast(0L)
+        }
+        if (waitMs > 0) kotlinx.coroutines.delay(waitMs)
+        synchronized(MusicRecording::class.java) { lastMusicBrainzRequestAt = System.currentTimeMillis() }
+
+        val connection = (URL(requestUrl).openConnection() as HttpURLConnection)
+        var retryDelayMs: Long? = null
+        try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 12000
+            connection.readTimeout = 12000
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("User-Agent", "AmpForge/1.5.2 (https://github.com/G41US/AmpForge)")
+            val code = connection.responseCode
+            if (code in 200..299) {
+                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                val recordings = JSONObject(body).optJSONArray("recordings") ?: JSONArray()
+                return@withContext buildList {
+                    for (i in 0 until recordings.length()) {
+                        val item = recordings.optJSONObject(i) ?: continue
+                        val credits = item.optJSONArray("artist-credit") ?: JSONArray()
+                        val artistId = credits.optJSONObject(0)?.optJSONObject("artist")?.optString("id")?.takeIf { it.isNotBlank() && it != "null" }
+                        val artist = buildString {
+                            for (j in 0 until credits.length()) {
+                                val credit = credits.optJSONObject(j) ?: continue
+                                val artistObject = credit.optJSONObject("artist")
+                                append(credit.optString("name").ifBlank { artistObject?.optString("name").orEmpty() })
+                                append(credit.optString("joinphrase"))
+                            }
+                        }.trim()
+                        val title = item.optString("title").trim()
+                        if (title.isNotEmpty()) add(MusicRecording(
+                            id = item.optString("id"),
+                            title = title,
+                            artist = artist.ifBlank { "Unknown artist" },
+                            firstReleaseDate = item.optString("first-release-date").takeIf { it.isNotBlank() },
+                            durationMs = item.optInt("length", 0).takeIf { it > 0 },
+                            artistId = artistId,
+                        ))
+                    }
+                }
+            }
+
+            if (code == 429 || code in 500..599) {
+                lastTemporaryCode = code
+                val retryAfter = connection.getHeaderField("Retry-After")?.trim()?.toLongOrNull()
+                val backoff = 1000L shl attempt
+                retryDelayMs = ((retryAfter?.times(1000L)) ?: backoff).coerceIn(1000L, 15000L)
+            } else {
+                throw java.io.IOException("Music search failed (HTTP $code). Please check your connection and try again.")
+            }
+        } finally {
+            connection.disconnect()
+        }
+
+        attempt++
+        if (attempt < 3) kotlinx.coroutines.delay(retryDelayMs ?: (1000L shl (attempt - 1)))
+    }
+
+    val serviceMessage = when (lastTemporaryCode) {
+        429 -> "Music search is receiving too many requests (HTTP 429). Please wait a moment and try again."
+        503 -> "Music search is temporarily unavailable (HTTP 503). Please try again in a moment."
+        else -> "Music search is temporarily unavailable (HTTP $lastTemporaryCode). Please try again in a moment."
+    }
+    throw java.io.IOException(serviceMessage)
+}
 
 data class OnlineToneEntry(
     val id: String,
