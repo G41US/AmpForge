@@ -26,6 +26,7 @@ data class MusicRecording(
     val artist: String,
     val firstReleaseDate: String?,
     val durationMs: Int?,
+    val artistId: String? = null,
 )
 
 private var lastMusicBrainzRequestAt = 0L
@@ -58,6 +59,7 @@ suspend fun searchMusicBrainz(query: String): List<MusicRecording> = withContext
             for (i in 0 until recordings.length()) {
                 val item = recordings.optJSONObject(i) ?: continue
                 val credits = item.optJSONArray("artist-credit") ?: JSONArray()
+                val artistId = credits.optJSONObject(0)?.optJSONObject("artist")?.optString("id")?.takeIf { it.isNotBlank() }
                 val artist = buildString {
                     for (j in 0 until credits.length()) {
                         val credit = credits.optJSONObject(j) ?: continue
@@ -73,6 +75,7 @@ suspend fun searchMusicBrainz(query: String): List<MusicRecording> = withContext
                     artist = artist.ifBlank { "Unknown artist" },
                     firstReleaseDate = item.optString("first-release-date").takeIf { it.isNotBlank() },
                     durationMs = item.optInt("length", 0).takeIf { it > 0 },
+                    artistId = artistId,
                 ))
             }
         }
@@ -80,6 +83,159 @@ suspend fun searchMusicBrainz(query: String): List<MusicRecording> = withContext
         connection.disconnect()
     }
 }
+
+
+data class OnlineToneEntry(
+    val id: String,
+    val title: String,
+    val artist: String,
+    val part: String,
+    val recordingMbid: String?,
+    val description: String,
+    val parameters: Map<String, Float>,
+)
+
+private const val ONLINE_TONE_LIBRARY_URL = "https://raw.githubusercontent.com/G41US/AmpForge/main/tone-library.json"
+
+/** Downloads the editable, community/team-maintained AmpForge tone catalog. */
+suspend fun fetchOnlineToneLibrary(): List<OnlineToneEntry> = withContext(Dispatchers.IO) {
+    val connection = (URL(ONLINE_TONE_LIBRARY_URL).openConnection() as HttpURLConnection)
+    try {
+        connection.connectTimeout = 12000
+        connection.readTimeout = 12000
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty("User-Agent", "AmpForge/1.4.7 (https://github.com/G41US/AmpForge)")
+        val code = connection.responseCode
+        if (code !in 200..299) throw java.io.IOException("Tone library returned HTTP $code")
+        val root = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        val tones = root.optJSONArray("tones") ?: JSONArray()
+        buildList {
+            for (i in 0 until tones.length()) {
+                val item = tones.optJSONObject(i) ?: continue
+                val p = item.optJSONObject("parameters") ?: continue
+                val params = mutableMapOf<String, Float>()
+                val keys = p.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = p.optDouble(key, Double.NaN)
+                    if (value.isFinite()) params[key] = value.toFloat()
+                }
+                val title = item.optString("title").trim()
+                val artist = item.optString("artist").trim()
+                if (title.isNotEmpty() && artist.isNotEmpty() && params.isNotEmpty()) add(OnlineToneEntry(
+                    id = item.optString("id", "$title-$artist"),
+                    title = title,
+                    artist = artist,
+                    part = item.optString("part", "Full tone"),
+                    recordingMbid = item.optString("recordingMbid").takeIf { it.isNotBlank() },
+                    description = item.optString("description"),
+                    parameters = params,
+                ))
+            }
+        }
+    } finally {
+        connection.disconnect()
+    }
+}
+
+/** Fetches artist genre tags only when the user requests a generated tone. */
+suspend fun fetchMusicBrainzArtistGenres(artistId: String?): List<String> = withContext(Dispatchers.IO) {
+    if (artistId.isNullOrBlank()) return@withContext emptyList()
+    val waitMs = synchronized(MusicRecording::class.java) {
+        (1100L - (System.currentTimeMillis() - lastMusicBrainzRequestAt)).coerceAtLeast(0L)
+    }
+    if (waitMs > 0) kotlinx.coroutines.delay(waitMs)
+    synchronized(MusicRecording::class.java) { lastMusicBrainzRequestAt = System.currentTimeMillis() }
+    val connection = (URL("https://musicbrainz.org/ws/2/artist/$artistId?inc=genres&fmt=json").openConnection() as HttpURLConnection)
+    try {
+        connection.connectTimeout = 10000
+        connection.readTimeout = 10000
+        connection.setRequestProperty("Accept", "application/json")
+        connection.setRequestProperty("User-Agent", "AmpForge/1.4.7 (https://github.com/G41US/AmpForge)")
+        if (connection.responseCode !in 200..299) return@withContext emptyList()
+        val genres = JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).optJSONArray("genres") ?: JSONArray()
+        (0 until genres.length()).mapNotNull { genres.optJSONObject(it)?.optString("name")?.takeIf(String::isNotBlank) }
+    } finally {
+        connection.disconnect()
+    }
+}
+
+private fun normalizedToneText(value: String) = value.lowercase().filter(Char::isLetterOrDigit)
+
+fun findOnlineTone(entries: List<OnlineToneEntry>, recording: MusicRecording): OnlineToneEntry? {
+    val title = normalizedToneText(recording.title)
+    val artist = normalizedToneText(recording.artist)
+    return entries.firstOrNull { tone ->
+        val toneTitle = normalizedToneText(tone.title)
+        val toneArtist = normalizedToneText(tone.artist)
+        (tone.recordingMbid != null && tone.recordingMbid == recording.id) ||
+            (toneTitle == title && (toneArtist == artist || toneArtist.contains(artist) || artist.contains(toneArtist)))
+    }
+}
+
+fun onlineTonePreset(tone: OnlineToneEntry): Preset {
+    val values = P.DEFAULTS.copyOf()
+    val ids = mapOf(
+        "inputGain" to P.INPUT_GAIN, "gateOn" to P.GATE_ON, "gateThresh" to P.GATE_THRESH,
+        "driveOn" to P.DRIVE_ON, "driveGain" to P.DRIVE_GAIN, "driveTone" to P.DRIVE_TONE, "driveLevel" to P.DRIVE_LEVEL,
+        "ampOn" to P.AMP_ON, "ampModel" to P.AMP_MODEL, "ampGain" to P.AMP_GAIN, "bass" to P.BASS, "mid" to P.MID,
+        "treble" to P.TREBLE, "presence" to P.PRESENCE, "ampVol" to P.AMP_VOL, "cabOn" to P.CAB_ON, "cabType" to P.CAB_TYPE,
+        "delayOn" to P.DELAY_ON, "delayTime" to P.DELAY_TIME, "delayFb" to P.DELAY_FB, "delayMix" to P.DELAY_MIX,
+        "revOn" to P.REV_ON, "revSize" to P.REV_SIZE, "revDamp" to P.REV_DAMP, "revMix" to P.REV_MIX,
+        "master" to P.MASTER, "chorusOn" to P.CHORUS_ON, "chorusRate" to P.CHORUS_RATE,
+        "chorusDepth" to P.CHORUS_DEPTH, "chorusMix" to P.CHORUS_MIX, "humCut" to P.HUM_CUT, "dehiss" to P.DEHISS,
+    )
+    tone.parameters.forEach { (key, value) -> ids[key]?.let { values[it] = value } }
+    return Preset("${tone.title} · ${tone.part}", values, builtIn = true, artist = tone.artist, category = "Songs")
+}
+
+/**
+ * Creates a labeled starter tone from artist genre tags and AmpForge's amp/effect controls.
+ * This is a rules-based approximation, not audio analysis or an official artist preset.
+ */
+fun generateClosestTone(recording: MusicRecording, genres: List<String>): Preset {
+    val hints = (genres + recording.artist + recording.title).joinToString(" ").lowercase()
+    val values = P.DEFAULTS.copyOf()
+    fun set(id: Int, value: Float) { values[id] = value }
+    val metal = listOf("metal", "metalcore", "death", "thrash", "djent", "hardcore", "nu metal").any { it in hints }
+    val blues = listOf("blues", "soul blues", "electric blues").any { it in hints }
+    val country = listOf("country", "americana", "bluegrass", "western").any { it in hints }
+    val ambient = listOf("shoegaze", "dream pop", "ambient", "post-rock", "ethereal").any { it in hints }
+    val pop = listOf("pop", "r&b", "soul", "funk", "disco").any { it in hints }
+    val rock = listOf("rock", "punk", "grunge", "alternative", "indie").any { it in hints }
+    val model = when {
+        metal -> 3f
+        blues || ambient -> 2f
+        rock -> 1f
+        else -> 0f
+    }
+    set(P.AMP_ON, 1f); set(P.CAB_ON, 1f); set(P.AMP_MODEL, model)
+    set(P.AMP_GAIN, when { metal -> 7.2f; blues -> 5.3f; rock -> 6.2f; country -> 4.3f; else -> 3.8f })
+    set(P.BASS, if (metal) 6.1f else 5.2f)
+    set(P.MID, when { metal -> 4.2f; blues -> 7f; rock -> 6f; else -> 5.5f })
+    set(P.TREBLE, if (metal || rock) 6.2f else 5.8f)
+    set(P.PRESENCE, if (metal) 6.4f else 5.2f)
+    set(P.CAB_TYPE, if (metal || rock) 2f else 1f)
+    set(P.DRIVE_ON, if (metal || rock || blues) 1f else 0f)
+    set(P.DRIVE_GAIN, when { metal -> 1.5f; blues -> 3f; rock -> 3.8f; else -> 2f })
+    set(P.DRIVE_LEVEL, if (metal) 8f else 6.5f)
+    set(P.DRIVE_TONE, if (metal) 6f else 5.3f)
+    set(P.GATE_ON, if (metal) 1f else 0f)
+    set(P.GATE_THRESH, if (metal) -52f else -62f)
+    set(P.CHORUS_ON, if (ambient || pop) 1f else 0f)
+    set(P.CHORUS_RATE, if (ambient) 2.2f else 2.8f)
+    set(P.CHORUS_DEPTH, if (ambient) 6f else 3.5f)
+    set(P.CHORUS_MIX, if (ambient) 4.5f else 2.5f)
+    set(P.DELAY_ON, if (ambient || blues) 1f else 0f)
+    set(P.DELAY_TIME, if (blues) 420f else 380f)
+    set(P.DELAY_FB, 2.5f); set(P.DELAY_MIX, if (ambient) 3.5f else 2f)
+    set(P.REV_ON, 1f); set(P.REV_SIZE, if (ambient) 7f else 5f)
+    set(P.REV_DAMP, 4f); set(P.REV_MIX, if (ambient) 4.5f else if (country) 3.2f else 2.5f)
+    val genreLabel = genres.take(2).joinToString(", ").ifBlank { "general style cues" }
+    return Preset("${recording.title} · Generated starter", values, builtIn = true,
+        artist = "${recording.artist} · approximate ($genreLabel)", category = "Songs")
+}
+
 
 data class Preset(val name: String, val values: FloatArray, val model: String? = null, val ir: String? = null, val builtIn: Boolean = false,
                   val artist: String? = null, val category: String = "Mine")
