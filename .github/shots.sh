@@ -17,6 +17,8 @@ tap() {
   adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
   sleep 2
 }
+# Tab bar: 5 equal tabs, centred ~2265 px down on a 1080x2400 Pixel 6.
+tab() { adb shell input tap $(( 108 + 216 * $1 )) 2265; sleep 3; }
 shot 1_rig
 adb shell input swipe 540 1700 540 900 600; sleep 1; shot 1b_amp
 adb shell input swipe 900 1100 150 1100 300; sleep 2; shot 1c_amp_swiped
@@ -24,9 +26,16 @@ adb shell input swipe 540 1700 540 700 600; sleep 1; shot 1d_cab_pedals
 adb shell input swipe 540 1700 540 700 600; sleep 1; tap NOISE; shot 1e_pedal_editor
 adb shell input swipe 540 1700 540 700 600; sleep 1; shot 1f_looper
 adb shell input swipe 540 1700 540 500 300; sleep 1; shot 1g_bottom
-tap Tuner;    shot 2_tuner
-tap Presets;  shot 3_presets_songs
+tab 1; shot 2_tuner
+tab 2; shot 3_presets_songs
 tap Styles;   shot 3b_presets_styles
-tap Settings; shot 4_settings
+tab 3; shot 5_backing
+adb shell input tap 540 640; sleep 1
+adb shell input text "Wonderwall%sOasis"; sleep 1
+adb shell input keyevent KEYCODE_ENTER; sleep 12
+shot 5b_backing_results
+adb shell input swipe 540 1700 540 700 400; sleep 2
+shot 5c_backing_scrolled
+tab 4; shot 4_settings
 adb logcat -d | grep -iE "AmpForge|FATAL|AndroidRuntime" | tail -80 >> shots/log.txt
 exit 0

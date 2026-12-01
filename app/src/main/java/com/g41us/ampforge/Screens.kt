@@ -1052,57 +1052,89 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
             webView.destroy()
         }
     }
-    ScreenColumn(pad) {
-        LargeTitle("Backing Tracks", "Search any song")
-        Text(
-            "Enter a song and choose the guitar part or backing arrangement. AmpForge searches for it automatically; choose a result and play it in the standard YouTube player.",
-            color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
-        )
-        Card {
-            Column(Modifier.padding(14.dp)) {
-                BasicTextField(
-                    song, { song = it.take(120) }, singleLine = true,
-                    textStyle = TextStyle(color = C.label, fontSize = 16.sp),
-                    cursorBrush = SolidColor(C.orange),
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card2).padding(12.dp),
-                    decorationBox = { inner ->
-                        if (song.isEmpty()) Text("Song title and artist", color = C.tertiary, fontSize = 16.sp)
-                        inner()
-                    },
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    options.forEachIndexed { index, label ->
-                        PillButton(label, { part = index }, tint = C.orange, filled = part == index)
+    // No outer scroll here: the YouTube page scrolls itself, and nesting the two made it impossible to scroll.
+    var editing by rememberSaveable { mutableStateOf(true) }
+    val search = {
+        if (song.isNotBlank()) {
+            val query = "${song.trim()} ${terms[part]}"
+            searchUrl = Uri.parse("https://www.youtube.com/results")
+                .buildUpon().appendQueryParameter("search_query", query).build().toString()
+            editing = false
+        }
+    }
+    androidx.activity.compose.BackHandler(enabled = searchUrl != null && !editing) {
+        if (webView.canGoBack()) webView.goBack() else editing = true
+    }
+    Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp)) {
+        if (editing || searchUrl == null) {
+            LargeTitle("Backing Tracks", "Search any song")
+            Text(
+                "Enter a song and choose the part you want to play over. Results open below in YouTube's player.",
+                color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
+            )
+            Card {
+                Column(Modifier.padding(14.dp)) {
+                    BasicTextField(
+                        song, { song = it.take(120) }, singleLine = true,
+                        textStyle = TextStyle(color = C.label, fontSize = 16.sp),
+                        cursorBrush = SolidColor(C.orange),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { search() }),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card2).padding(12.dp),
+                        decorationBox = { inner ->
+                            if (song.isEmpty()) Text("Song title and artist", color = C.tertiary, fontSize = 16.sp)
+                            inner()
+                        },
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        options.forEachIndexed { index, label ->
+                            PillButton(label, { part = index }, tint = C.orange, filled = part == index)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PillButton("Search", search, filled = true, icon = Icons.search)
+                        if (searchUrl != null) {
+                            Spacer(Modifier.width(10.dp))
+                            PillButton("Back to results", { editing = false }, tint = C.label)
+                        }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                PillButton(
-                    "Search backing tracks",
-                    {
-                        if (song.isNotBlank()) {
-                            val query = "${song.trim()} ${terms[part]}"
-                            searchUrl = Uri.parse("https://www.youtube.com/results")
-                                .buildUpon().appendQueryParameter("search_query", query).build().toString()
+            }
+            Spacer(Modifier.height(12.dp))
+        } else {
+            // Compact bar so the player gets the screen.
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp)).background(C.card).clickable { editing = true }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.search, null, tint = C.secondary, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("${song.trim()} · ${options[part]}", color = C.label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(C.orange.copy(alpha = 0.16f)).clickable {
+                        restartYoutubeVideo(webView) { restarted ->
+                            playbackMessage = if (restarted) "Restarted from 0:00." else "Open a video first, then restart."
                         }
                     },
-                    filled = true, icon = Icons.presets,
-                )
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.restart, "Restart track", tint = C.orange, modifier = Modifier.size(20.dp)) }
+            }
+            if (playbackMessage.isNotBlank()) {
+                LaunchedEffect(playbackMessage) { kotlinx.coroutines.delay(2500); playbackMessage = "" }
+                Text(playbackMessage, color = C.secondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
             }
         }
-        Spacer(Modifier.height(12.dp))
         if (searchUrl != null) {
-            Text("Search results", color = C.label, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(vertical = 8.dp))
-            PillButton("Restart track from beginning", {
-                restartYoutubeVideo(webView) { restarted ->
-                    playbackMessage = if (restarted) "Restarted from 0:00." else "Open a video first, then restart."
-                }
-            }, tint = C.orange, filled = true)
-            if (playbackMessage.isNotBlank()) Text(playbackMessage, color = C.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             AndroidView(
                 factory = { webView },
-                modifier = Modifier.fillMaxWidth().height(560.dp),
+                // Fills whatever is left above the tab bar; the page scrolls inside it.
+                modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(12.dp)),
                 update = { view ->
                     val url = searchUrl
                     if (url != null && view.tag != url) {
@@ -1111,8 +1143,7 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
                     }
                 },
             )
-            Text("Results and playback are served by YouTube. The video player stays visible and uses its normal controls and ads.",
-                color = C.tertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
 }

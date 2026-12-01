@@ -68,6 +68,24 @@ object Icons {
         circle(12f, 12f, 3.2f)
     }
 
+    /** music.note.list style: two beamed notes */
+    val backing = icon("backing") {
+        moveTo(9f, 17.5f); lineTo(9f, 5.5f); lineTo(19f, 3.5f); lineTo(19f, 15.5f)
+        moveTo(9f, 9f); lineTo(19f, 7f)
+        circle(6.6f, 17.6f, 2.4f)
+        circle(16.6f, 15.6f, 2.4f)
+    }
+
+    val search = icon("search", width = 2f) {
+        circle(10.5f, 10.5f, 6f)
+        moveTo(15f, 15f); lineTo(20f, 20f)
+    }
+
+    val restart = icon("restart", width = 2f) {
+        moveTo(5.5f, 12f); arcTo(6.5f, 6.5f, 0f, true, true, 8f, 17f)
+        moveTo(5.5f, 7.5f); lineTo(5.5f, 12f); lineTo(10f, 12f)
+    }
+
     val power = icon("power", width = 2.2f) {
         moveTo(12f, 3f); lineTo(12f, 11f)
         moveTo(7.2f, 5.8f); arcTo(8f, 8f, 0f, true, false, 16.8f, 5.8f)
