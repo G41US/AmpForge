@@ -632,6 +632,7 @@ fun PresetsScreen(pad: PaddingValues) {
             }
         }
         val allList = when (tab) { 0 -> Rig.songPresets; 1 -> Rig.stylePresets; else -> Rig.userPresets }
+        var shown by remember(tab) { mutableIntStateOf(30) }
         val list = if (tab == 0 && songQuery.isNotBlank()) {
             val terms = songQuery.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
             Rig.songPresets.filter { p ->
@@ -656,10 +657,18 @@ fun PresetsScreen(pad: PaddingValues) {
                         versions.forEachIndexed { i, p -> PresetRow(p, i < versions.lastIndex, onBacking = { backingPreset = it }) }
                     }
                 } else {
-                    list.forEachIndexed { i, p -> PresetRow(p, i < list.lastIndex, onBacking = { backingPreset = it }) }
+                    // 300+ songs: draw them in pages so the tab opens instantly.
+                    val visible = list.take(shown)
+                    visible.forEachIndexed { i, p -> PresetRow(p, i < visible.lastIndex, onBacking = { backingPreset = it }) }
                 }
             }
-        } else if (tab == 0 && songQuery.isNotBlank()) {
+        }
+        if (list.isNotEmpty() && !(tab == 0 && songQuery.isNotBlank()) && list.size > shown) {
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                PillButton("Show more (${list.size - shown} left)", { shown += 40 })
+            }
+        } else if (list.isEmpty() && tab == 0 && songQuery.isNotBlank()) {
             Text("No local tone found. Search online to find recordings and available tones.", color = C.secondary, fontSize = 14.sp,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
         }

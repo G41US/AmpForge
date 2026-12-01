@@ -27,7 +27,7 @@ adb shell input swipe 540 1700 540 700 600; sleep 1; tap NOISE; shot 1e_pedal_ed
 adb shell input swipe 540 1700 540 700 600; sleep 1; shot 1f_looper
 adb shell input swipe 540 1700 540 500 300; sleep 1; shot 1g_bottom
 tab 1; shot 2_tuner
-tab 2; shot 3_presets_songs
+tab 2; sleep 4; shot 3_presets_songs
 tap Styles;   shot 3b_presets_styles
 tab 3; shot 5_backing
 adb shell input tap 540 640; sleep 1
