@@ -5,6 +5,8 @@ apk=$(find app/build -name "app-debug.apk" | head -1)
 echo "apk: $apk" > shots/log.txt
 adb install -r -t -g "$apk" >> shots/log.txt 2>&1
 
+sleep 20
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1
 adb shell am start -n com.g41us.ampforge/.MainActivity
 sleep 8
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
@@ -18,7 +20,7 @@ tap() {
   sleep 2
 }
 # Tab bar: 5 equal tabs, centred ~2265 px down on a 1080x2400 Pixel 6.
-tab() { adb shell input tap $(( 108 + 216 * $1 )) 2265; sleep 3; }
+tab() { adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; adb shell input tap $(( 108 + 216 * $1 )) 2265; sleep 3; }
 shot 1_rig
 adb shell input swipe 540 1700 540 900 600; sleep 1; shot 1b_amp
 adb shell input swipe 900 1100 150 1100 300; sleep 2; shot 1c_amp_swiped
