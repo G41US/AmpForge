@@ -244,9 +244,19 @@ fun VideoScreen() {
             val provider = future.get()
             val p = Preview.Builder().build().also { it.surfaceProvider = preview.surfaceProvider }
             val vc = VideoCapture.withOutput(Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.HD)).build())
-            provider.unbindAll()
-            provider.bindToLifecycle(owner, if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, p, vc)
-            capture = vc
+            // Use the other camera if the wanted one is missing (some tablets have no front camera).
+            val wanted = if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+            val other = if (front) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+            val selector = listOf(wanted, other).firstOrNull { runCatching { provider.hasCamera(it) }.getOrDefault(false) }
+            if (selector == null) { Rig.message = "No camera found."; VideoTake.open = false; return@addListener }
+            try {
+                provider.unbindAll()
+                provider.bindToLifecycle(owner, selector, p, vc)
+                capture = vc
+            } catch (e: Exception) {
+                Rig.message = "Couldn't open the camera."
+                VideoTake.open = false
+            }
         }, ContextCompat.getMainExecutor(ctx))
         onDispose { runCatching { future.get().unbindAll() } }
     }
