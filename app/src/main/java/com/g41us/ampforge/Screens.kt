@@ -315,14 +315,6 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
             }
         }
 
-        // ---- Looper
-        SectionHeader("Looper", looperHint(r.loopState))
-        LooperCard(r)
-
-        // ---- Practice
-        SectionHeader("Practice")
-        DrumsCard(r.beat)
-
         // ---- Levels
         SectionHeader("Levels")
         Card {
@@ -424,16 +416,6 @@ fun StatusCard(r: Readings) {
                         },
                         color = C.secondary, fontSize = 13.sp,
                     )
-                }
-                // Video recording entry; the header has no room for a third button.
-                Row(
-                    Modifier.height(36.dp).clip(CircleShape).background(C.red.copy(alpha = 0.16f)).clickable { VideoTake.open = true }
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.camera, null, tint = C.red, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Video", color = C.red, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -540,7 +522,7 @@ fun LibrarySheet(kind: String, onDismiss: () -> Unit, onPick: (String) -> Unit) 
 private val NOTES = listOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
 
 @Composable
-fun TunerScreen(pad: PaddingValues, r: Readings) {
+fun TunerBody(r: Readings) {
     var held by remember { mutableStateOf(Triple("–", 0, 0f)) }  // note, octave, cents
     val hz = r.hz
     if (hz in 25f..1500f) {
@@ -550,9 +532,8 @@ fun TunerScreen(pad: PaddingValues, r: Readings) {
     }
     val cents by animateFloatAsState(held.third, label = "cents")
     val inTune = hz > 0 && kotlin.math.abs(held.third) < 3
-    ScreenColumn(pad) {
-        LargeTitle("Tuner", "Standard · A = 440 Hz")
-        Spacer(Modifier.height(20.dp))
+    Column {
+        Text("Standard · A = 440 Hz", color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
         Card {
             Column(Modifier.fillMaxWidth().padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(260.dp, 150.dp)) {
@@ -912,11 +893,6 @@ fun SettingsScreen(pad: PaddingValues, r: Readings) {
                     trailing = { Icon(Icons.chevron, null, tint = C.tertiary, modifier = Modifier.size(16.dp)) }, onClick = { library = "irs" })
             }
         }
-        SectionTitle("Recordings")
-        Card {
-            ListRow("My recordings", "${Takes.list(ctx).size} saved · tap ● on the Rig tab to record", Icons.backing, C.red, divider = false,
-                trailing = { Icon(Icons.chevron, null, tint = C.tertiary, modifier = Modifier.size(16.dp)) }, onClick = { library = "takes" })
-        }
         SectionTitle("App")
         Card { UpdateRow() }
         Text("AmpForge ${BuildConfig.VERSION_NAME}", color = C.tertiary, fontSize = 13.sp, textAlign = TextAlign.Center,
@@ -942,33 +918,7 @@ fun SettingsScreen(pad: PaddingValues, r: Readings) {
             }
         }
     }
-    library?.let { kind -> if (kind == "takes") TakesSheet { library = null } else ManageLibrarySheet(kind) { library = null } }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TakesSheet(onDismiss: () -> Unit) {
-    val ctx = LocalContext.current
-    var version by remember { mutableIntStateOf(0) }
-    val items = remember(version) { Takes.list(ctx) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.card) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            Text("My recordings", color = C.label, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
-            if (items.isEmpty()) Text("Nothing yet. Turn the amp on and tap the red dot on the Rig tab.", color = C.secondary, fontSize = 14.sp)
-            else Column(Modifier.clip(RoundedCornerShape(14.dp)).background(C.card2)) {
-                items.forEachIndexed { i, f ->
-                    val secs = (f.length() - 44) / (4 * 48000)
-                    ListRow(f.nameWithoutExtension.removePrefix("AmpForge "), if (f.extension == "mp4") "Video" else "%d:%02d".format(secs / 60, secs % 60), divider = i < items.lastIndex,
-                        onClick = { Takes.play(ctx, f) }, trailing = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconPill(Icons.share, "Share", C.blue) { Takes.share(ctx, f) }
-                                IconPill(Icons.trash, "Delete", C.red) { f.delete(); if (Takes.last == f) Takes.last = null; version++ }
-                            }
-                        })
-                }
-            }
-        }
-    }
+    library?.let { kind -> ManageLibrarySheet(kind) { library = null } }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1192,6 +1142,85 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
                 },
             )
             Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+// ============================================================================ Practice tab
+
+object PracticeTab { var section by mutableStateOf(0) }
+
+@Composable
+fun PracticeScreen(pad: PaddingValues, r: Readings) {
+    ScreenColumn(pad) {
+        LargeTitle("Practice")
+        Spacer(Modifier.height(12.dp))
+        Segmented(listOf("Tuner", "Drums", "Looper"), PracticeTab.section, { PracticeTab.section = it })
+        Spacer(Modifier.height(16.dp))
+        when (PracticeTab.section) {
+            0 -> TunerBody(r)
+            1 -> DrumsCard(r.beat)
+            else -> {
+                Text(looperHint(r.loopState), color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+                LooperCard(r)
+            }
+        }
+    }
+}
+
+// ============================================================================ Studio tab
+
+@Composable
+fun StudioScreen(pad: PaddingValues) {
+    val ctx = LocalContext.current
+    var version by remember { mutableIntStateOf(0) }
+    val items = remember(version, Takes.last, Takes.recording) { Takes.list(ctx) }
+    ScreenColumn(pad) {
+        LargeTitle("Studio", "Record and share your playing")
+        Spacer(Modifier.height(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            StudioTile(
+                if (Takes.recording) "Stop" else "Record audio",
+                if (Takes.recording) "%d:%02d".format(Takes.seconds.toInt() / 60, Takes.seconds.toInt() % 60) else "Amp, effects and backing",
+                C.red, Modifier.weight(1f),
+            ) { Takes.toggle(ctx) }
+            StudioTile("Record video", "Camera with your amp sound", C.orange, Modifier.weight(1f)) { VideoTake.open = true }
+        }
+        if (!Amp.on) Text("Turn the amp on first (power button on the Rig tab).", color = C.secondary, fontSize = 13.sp,
+            modifier = Modifier.padding(start = 4.dp, top = 10.dp))
+        SectionHeader("My recordings", if (items.isEmpty()) "Nothing yet" else "${items.size} saved")
+        if (items.isNotEmpty()) Card {
+            Column {
+                items.forEachIndexed { i, f ->
+                    val secs = (f.length() - 44) / (4 * 48000)
+                    ListRow(f.nameWithoutExtension.removePrefix("AmpForge "), if (f.extension == "mp4") "Video" else "Audio · %d:%02d".format(secs / 60, secs % 60),
+                        icon = if (f.extension == "mp4") Icons.camera else Icons.backing, iconTint = if (f.extension == "mp4") C.orange else C.red,
+                        divider = i < items.lastIndex, onClick = { Takes.play(ctx, f) }, trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconPill(Icons.share, "Share", C.blue) { Takes.share(ctx, f) }
+                                IconPill(Icons.trash, "Delete", C.red) { f.delete(); if (Takes.last == f) Takes.last = null; version++ }
+                            }
+                        })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioTile(title: String, subtitle: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.height(132.dp).clip(RoundedCornerShape(20.dp)).background(C.card).clickable(onClick = onClick).padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Box(Modifier.size(44.dp).clip(CircleShape).background(tint.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            if (title == "Stop") Box(Modifier.size(16.dp).clip(RoundedCornerShape(3.dp)).background(tint))
+            else if (title == "Record video") Icon(Icons.camera, null, tint = tint, modifier = Modifier.size(22.dp))
+            else Box(Modifier.size(20.dp).clip(CircleShape).background(tint))
+        }
+        Column {
+            Text(title, color = C.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = C.secondary, fontSize = 12.sp, maxLines = 2)
         }
     }
 }

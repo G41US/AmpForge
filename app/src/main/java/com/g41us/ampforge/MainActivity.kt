@@ -97,20 +97,21 @@ object PermissionGate { var check: () -> Boolean = { true } }
 
 private data class Tab(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
-private val TABS = listOf(Tab("Rig", Icons.rig), Tab("Tuner", Icons.tuner), Tab("Presets", Icons.presets), Tab("Backing", Icons.backing), Tab("Settings", Icons.settings))
+private val TABS = listOf(Tab("Rig", Icons.rig), Tab("Practice", Icons.tuner), Tab("Backing", Icons.backing), Tab("Studio", Icons.camera),
+    Tab("Presets", Icons.presets), Tab("Settings", Icons.settings))
 
 @Composable
 fun App(ensurePermission: () -> Boolean) {
     PermissionGate.check = ensurePermission
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(Backing.request) { if (Backing.request != null) tab = 3 }
+    LaunchedEffect(Backing.request) { if (Backing.request != null) tab = 2 }
     val r = remember { Readings() }
     val buf = remember { FloatArray(6) }
     val loop = remember { FloatArray(4) }
 
     LaunchedEffect(Unit) {
         while (true) {
-            Native.poll(buf, tab == 1)
+            Native.poll(buf, tab == 1 && PracticeTab.section == 0)
             r.hz = buf[0]; r.level = buf[1]; r.inPeak = buf[2]; r.outPeak = buf[3]; r.load = buf[4]; r.latency = buf[5]
             if (Takes.recording) Takes.seconds = Native.recSeconds()
             r.beat = Native.drumBeat()
@@ -121,7 +122,7 @@ fun App(ensurePermission: () -> Boolean) {
         }
     }
     // Mute only while the tuner is on screen.
-    LaunchedEffect(tab, Tuner.mute) { Rig.set(P.MUTE, if (tab == 1 && Tuner.mute) 1f else 0f) }
+    LaunchedEffect(tab, PracticeTab.section, Tuner.mute) { Rig.set(P.MUTE, if (tab == 1 && PracticeTab.section == 0 && Tuner.mute) 1f else 0f) }
 
     val density = LocalDensity.current
     val top = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal).asPaddingValues()
@@ -132,9 +133,10 @@ fun App(ensurePermission: () -> Boolean) {
     Box(Modifier.fillMaxSize().background(C.bg)) {
         when (tab) {
             0 -> RigScreen(pad, r)
-            1 -> TunerScreen(pad, r)
-            2 -> PresetsScreen(pad)
-            3 -> BackingTrackSearchScreen(pad)
+            1 -> PracticeScreen(pad, r)
+            2 -> BackingTrackSearchScreen(pad)
+            3 -> StudioScreen(pad)
+            4 -> PresetsScreen(pad)
             else -> SettingsScreen(pad, r)
         }
         // Solid strip behind the status bar so scrolled content never sits under the clock and icons.
