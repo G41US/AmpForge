@@ -218,7 +218,7 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
                     .background(if (i == pager.currentPage) C.orange else C.card3))
             }
         }
-        Text(AMPS[pager.currentPage].name + "  ·  swipe the grille for more amps · slide knobs sideways", color = C.secondary, fontSize = 12.sp,
+        Text("Swipe the grille for more amps", color = C.secondary, fontSize = 12.sp,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
         if (model == P.MODEL_NEURAL) {
             Spacer(Modifier.height(10.dp))
