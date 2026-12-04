@@ -128,6 +128,52 @@ fun PowerButton() {
     }
 }
 
+/** Red record dot; turns into a stop square with a running timer while recording. */
+@Composable
+fun RecordButton() {
+    val ctx = LocalContext.current
+    val rec = Takes.recording
+    Row(
+        Modifier.height(44.dp).clip(CircleShape).background(if (rec) C.red.copy(alpha = 0.18f) else C.card2)
+            .clickable { Takes.toggle(ctx) }.padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(if (rec) 14.dp else 18.dp).clip(if (rec) RoundedCornerShape(3.dp) else CircleShape).background(C.red))
+        if (rec) {
+            Spacer(Modifier.width(8.dp))
+            val t = Takes.seconds.toInt()
+            Text("%d:%02d".format(t / 60, t % 60), color = C.red, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Shown after a take is saved. */
+@Composable
+fun SavedTakeCard(modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val f = Takes.last ?: return
+    Row(
+        modifier.fillMaxWidth().shadow(12.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(C.card2)
+            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Recording saved", color = C.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(f.nameWithoutExtension, color = C.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconPill(Icons.play, "Play", C.green) { Takes.play(ctx, f) }
+        IconPill(Icons.share, "Share", C.blue) { Takes.share(ctx, f) }
+        IconPill(Icons.close, "Dismiss", C.secondary) { Takes.last = null }
+    }
+}
+
+@Composable
+private fun IconPill(icon: ImageVector, label: String, tint: Color, onClick: () -> Unit) {
+    Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = tint, modifier = Modifier.size(20.dp))
+    }
+}
+
 // ============================================================================ Rig
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -147,7 +193,9 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
     LaunchedEffect(model) { if (pager.currentPage != model && !pager.isScrollInProgress) pager.animateScrollToPage(model) }
 
     ScreenColumn(pad) {
-        LargeTitle("AmpForge", Rig.presetName) { PowerButton() }
+        LargeTitle("AmpForge", Rig.presetName) {
+            Row(verticalAlignment = Alignment.CenterVertically) { RecordButton(); Spacer(Modifier.width(10.dp)); PowerButton() }
+        }
         Spacer(Modifier.height(12.dp))
         StatusCard(r)
 
@@ -839,6 +887,11 @@ fun SettingsScreen(pad: PaddingValues, r: Readings) {
                     trailing = { Icon(Icons.chevron, null, tint = C.tertiary, modifier = Modifier.size(16.dp)) }, onClick = { library = "irs" })
             }
         }
+        SectionTitle("Recordings")
+        Card {
+            ListRow("My recordings", "${Takes.list(ctx).size} saved · tap ● on the Rig tab to record", Icons.backing, C.red, divider = false,
+                trailing = { Icon(Icons.chevron, null, tint = C.tertiary, modifier = Modifier.size(16.dp)) }, onClick = { library = "takes" })
+        }
         SectionTitle("App")
         Card { UpdateRow() }
         Text("AmpForge ${BuildConfig.VERSION_NAME}", color = C.tertiary, fontSize = 13.sp, textAlign = TextAlign.Center,
@@ -864,7 +917,33 @@ fun SettingsScreen(pad: PaddingValues, r: Readings) {
             }
         }
     }
-    library?.let { kind -> ManageLibrarySheet(kind) { library = null } }
+    library?.let { kind -> if (kind == "takes") TakesSheet { library = null } else ManageLibrarySheet(kind) { library = null } }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TakesSheet(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var version by remember { mutableIntStateOf(0) }
+    val items = remember(version) { Takes.list(ctx) }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.card) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Text("My recordings", color = C.label, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 12.dp))
+            if (items.isEmpty()) Text("Nothing yet. Turn the amp on and tap the red dot on the Rig tab.", color = C.secondary, fontSize = 14.sp)
+            else Column(Modifier.clip(RoundedCornerShape(14.dp)).background(C.card2)) {
+                items.forEachIndexed { i, f ->
+                    val secs = (f.length() - 44) / (4 * 48000)
+                    ListRow(f.nameWithoutExtension.removePrefix("AmpForge "), "%d:%02d".format(secs / 60, secs % 60), divider = i < items.lastIndex,
+                        onClick = { Takes.play(ctx, f) }, trailing = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconPill(Icons.share, "Share", C.blue) { Takes.share(ctx, f) }
+                                IconPill(Icons.trash, "Delete", C.red) { f.delete(); if (Takes.last == f) Takes.last = null; version++ }
+                            }
+                        })
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

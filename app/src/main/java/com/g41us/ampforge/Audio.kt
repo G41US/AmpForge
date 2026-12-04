@@ -124,6 +124,7 @@ object Amp {
     }
 
     fun turnOff(context: Context) {
+        Takes.stop()
         worker.execute { Native.stop() }
         on = false
         starting = false
@@ -204,5 +205,49 @@ object Footswitch {
         val cmd = when (e.keyCode) { in MAIN -> 1; in STOP -> 2; else -> return false }
         if (e.action == android.view.KeyEvent.ACTION_DOWN && e.repeatCount == 0) Native.looper(cmd)
         return true
+    }
+}
+
+/** Recordings of what you play, saved as WAV in the app's files and shared through the share sheet. */
+object Takes {
+    var recording by mutableStateOf(false)
+        private set
+    var seconds by mutableStateOf(0f)
+    var last by mutableStateOf<java.io.File?>(null)
+    private var file: java.io.File? = null
+
+    fun dir(context: Context) = java.io.File(context.filesDir, "recordings").apply { mkdirs() }
+    fun list(context: Context) = dir(context).listFiles()?.sortedByDescending { it.lastModified() }.orEmpty()
+
+    fun toggle(context: Context) = if (recording) stop() else start(context)
+
+    private fun start(context: Context) {
+        if (!Amp.on) { Rig.message = "Turn the amp on first."; return }
+        val name = "AmpForge " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date()) + ".wav"
+        val f = java.io.File(dir(context), name)
+        if (!Native.recStart(f.path)) { Rig.message = "Couldn't start recording."; return }
+        file = f; recording = true; last = null
+    }
+
+    fun stop() {
+        if (!recording) return
+        val secs = Native.recStop()
+        recording = false; seconds = 0f
+        val f = file ?: return
+        if (secs < 0.5f) { f.delete(); Rig.message = "Recording too short."; return }
+        last = f
+    }
+
+    fun share(context: Context, f: java.io.File) {
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.updates", f)
+        val send = Intent(Intent.ACTION_SEND).setType("audio/wav").putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(Intent.createChooser(send, "Share recording"))
+    }
+
+    fun play(context: Context, f: java.io.File) {
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.updates", f)
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "audio/wav").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try { context.startActivity(view) } catch (_: Exception) { share(context, f) }
     }
 }

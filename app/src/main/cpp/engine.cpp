@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "chain.h"
+#include "recorder.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "AmpForge", __VA_ARGS__)
 
@@ -24,6 +25,7 @@ using namespace oboe;
 class Engine : public FullDuplexStream, public AudioStreamErrorCallback {
 public:
     af::Chain chain;
+    af::Recorder recorder;
 
     std::string open(int inputId, int outputId, bool lowLatency) {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -100,6 +102,7 @@ public:
         for (int i = 0; i < copy; ++i) scratchIn_[i] = in[i];
         for (int i = copy; i < numOut; ++i) scratchIn_[i] = 0;
         chain.process(scratchIn_.data(), out, numOut);
+        recorder.push(out, numOut);
         float used = std::chrono::duration<float>(std::chrono::steady_clock::now() - t0).count();
         float budget = numOut / chain.sampleRate();
         float l = used / budget;
@@ -277,6 +280,12 @@ JNIEXPORT void JNICALL Java_com_g41us_ampforge_Native_nLearnNoise(JNIEnv*, jclas
 JNIEXPORT jfloat JNICALL Java_com_g41us_ampforge_Native_nLearnedNoise(JNIEnv*, jclass) {
     return engine().chain.learning() ? 1.0f : engine().chain.learnedDb();
 }
+
+JNIEXPORT jboolean JNICALL Java_com_g41us_ampforge_Native_nRecStart(JNIEnv* env, jclass, jstring path) {
+    return engine().recorder.start(str(env, path), int(engine().chain.sampleRate()));
+}
+JNIEXPORT jfloat JNICALL Java_com_g41us_ampforge_Native_nRecStop(JNIEnv*, jclass) { return engine().recorder.stop(); }
+JNIEXPORT jfloat JNICALL Java_com_g41us_ampforge_Native_nRecSeconds(JNIEnv*, jclass) { return engine().recorder.seconds(); }
 
 JNIEXPORT jstring JNICALL Java_com_g41us_ampforge_Native_nDescribe(JNIEnv* env, jclass) {
     return env->NewStringUTF(engine().describe().c_str());

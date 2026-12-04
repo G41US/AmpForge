@@ -86,6 +86,16 @@ object Icons {
         moveTo(5.5f, 7.5f); lineTo(5.5f, 12f); lineTo(10f, 12f)
     }
 
+    /** square.and.arrow.up */
+    val share = icon("share") {
+        moveTo(12f, 3.5f); lineTo(12f, 14.5f); moveTo(8f, 7.5f); lineTo(12f, 3.5f); lineTo(16f, 7.5f)
+        moveTo(8.5f, 10f); lineTo(6.5f, 10f); lineTo(6.5f, 20.5f); lineTo(17.5f, 20.5f); lineTo(17.5f, 10f); lineTo(15.5f, 10f)
+    }
+
+    val play = icon("play", fill = true) { moveTo(8f, 5f); lineTo(19f, 12f); lineTo(8f, 19f); close() }
+
+    val close = icon("close", width = 2f) { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }
+
     val power = icon("power", width = 2.2f) {
         moveTo(12f, 3f); lineTo(12f, 11f)
         moveTo(7.2f, 5.8f); arcTo(8f, 8f, 0f, true, false, 16.8f, 5.8f)

@@ -24,6 +24,11 @@ object Native {
     fun poll(out: FloatArray, wantPitch: Boolean) { if (loaded) nPoll(out, wantPitch) }
     fun describe(): String = if (loaded) nDescribe() else ""
 
+    /** Records the final output (amp, effects, looper) to a WAV file. */
+    fun recStart(path: String) = loaded && nRecStart(path)
+    fun recStop(): Float = if (loaded) nRecStop() else 0f
+    fun recSeconds(): Float = if (loaded) nRecSeconds() else 0f
+
     /** Measures 2 s of idle input. learnedNoise() returns 1 while measuring, then the floor in dB. */
     fun learnNoise() { if (loaded) nLearnNoise() }
     fun learnedNoise(): Float = if (loaded) nLearnedNoise() else -96f
@@ -43,6 +48,9 @@ object Native {
     @JvmStatic private external fun nLoadIr(path: String): String
     @JvmStatic private external fun nPoll(out: FloatArray, wantPitch: Boolean)
     @JvmStatic private external fun nDescribe(): String
+    @JvmStatic private external fun nRecStart(path: String): Boolean
+    @JvmStatic private external fun nRecStop(): Float
+    @JvmStatic private external fun nRecSeconds(): Float
     @JvmStatic private external fun nLearnNoise()
     @JvmStatic private external fun nLearnedNoise(): Float
     @JvmStatic private external fun nLooper(cmd: Int)
