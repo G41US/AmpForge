@@ -95,6 +95,7 @@ private val TABS = listOf(Tab("Rig", Icons.rig), Tab("Tuner", Icons.tuner), Tab(
 fun App(ensurePermission: () -> Boolean) {
     PermissionGate.check = ensurePermission
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(Backing.request) { if (Backing.request != null) tab = 3 }
     val r = remember { Readings() }
     val buf = remember { FloatArray(6) }
     val loop = remember { FloatArray(4) }

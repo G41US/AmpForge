@@ -547,13 +547,15 @@ fun TunerScreen(pad: PaddingValues, r: Readings) {
 
 object Tuner { var mute by mutableStateOf(true) }
 
+/** Song handed from a preset to the Backing tab. */
+object Backing { var request by mutableStateOf<String?>(null) }
+
 // ============================================================================ Presets
 
 @Composable
 fun PresetsScreen(pad: PaddingValues) {
     val context = LocalContext.current
     var naming by remember { mutableStateOf(false) }
-    var backingPreset by remember { mutableStateOf<Preset?>(null) }
     var songQuery by rememberSaveable { mutableStateOf("") }
     var onlineResults by remember { mutableStateOf<List<MusicRecording>>(emptyList()) }
     var onlineToneEntries by remember { mutableStateOf<List<OnlineToneEntry>>(emptyList()) }
@@ -654,12 +656,12 @@ fun PresetsScreen(pad: PaddingValues) {
                     list.groupBy { it.name }.forEach { (title, versions) ->
                         Text(title, color = C.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.fillMaxWidth().background(C.card2).padding(horizontal = 14.dp, vertical = 9.dp))
-                        versions.forEachIndexed { i, p -> PresetRow(p, i < versions.lastIndex, onBacking = { backingPreset = it }) }
+                        versions.forEachIndexed { i, p -> PresetRow(p, i < versions.lastIndex, onBacking = { Backing.request = "${it.name} ${it.artist.orEmpty()}".trim() }) }
                     }
                 } else {
                     // 300+ songs: draw them in pages so the tab opens instantly.
                     val visible = list.take(shown)
-                    visible.forEachIndexed { i, p -> PresetRow(p, i < visible.lastIndex, onBacking = { backingPreset = it }) }
+                    visible.forEachIndexed { i, p -> PresetRow(p, i < visible.lastIndex, onBacking = { Backing.request = "${it.name} ${it.artist.orEmpty()}".trim() }) }
                 }
             }
         }
@@ -738,7 +740,6 @@ fun PresetsScreen(pad: PaddingValues) {
                 color = C.tertiary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
         }
     }
-    backingPreset?.let { selected -> SongBackingTrackSheet(selected, onDismiss = { backingPreset = null }) }
 }
 
 private fun normalizeMusicText(value: String) = value.lowercase().filter { it.isLetterOrDigit() }
@@ -798,90 +799,6 @@ private fun presetSummary(p: Preset): String {
 private fun restartYoutubeVideo(webView: WebView, onResult: (Boolean) -> Unit) {
     val script = "(function(){var v=document.querySelector('video');if(!v)return false;try{v.currentTime=0;var p=v.play();if(p&&p.catch)p.catch(function(){});return true;}catch(e){return false;}})();"
     webView.evaluateJavascript(script) { result -> onResult(result == "true") }
-}
-
-/**
- * Opens directly from a song preset. The selected song/artist and the instrument being
- * practised are combined into an automatic YouTube search for a backing arrangement
- * with that instrument removed.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SongBackingTrackSheet(preset: Preset, onDismiss: () -> Unit) {
-    val ctx = LocalContext.current
-    var instrument by rememberSaveable(preset.name) { mutableIntStateOf(0) }
-    // Searches for arrangements that leave the selected part out, so the player can perform it.
-    val instruments = listOf("Electric guitar", "Electric rhythm", "Electric lead / solo", "Acoustic guitar", "Bass")
-    val querySuffix = listOf(
-        "backing track no electric guitar",
-        "backing track no rhythm electric guitar",
-        "backing track no lead electric guitar no guitar solo",
-        "backing track no acoustic guitar",
-        "backing track no bass",
-    )
-    val query = "${preset.name} ${preset.artist.orEmpty()} ${querySuffix[instrument]}"
-    val searchUrl = Uri.parse("https://www.youtube.com/results")
-        .buildUpon().appendQueryParameter("search_query", query).build().toString()
-    val webView = remember(ctx) {
-        WebView(ctx).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            settings.mediaPlaybackRequiresUserGesture = false
-            webChromeClient = WebChromeClient()
-            webViewClient = WebViewClient()
-        }
-    }
-    var playbackMessage by remember { mutableStateOf("") }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(webView, lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> {
-                    webView.onResume()
-                    webView.resumeTimers()
-                }
-                Lifecycle.Event.ON_PAUSE -> webView.onPause()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        webView.onResume()
-        webView.resumeTimers()
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            webView.onPause()
-            webView.stopLoading()
-            webView.destroy()
-        }
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = C.card) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            Text(preset.name, color = C.label, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-            Text(preset.artist.orEmpty(), color = C.secondary, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
-            Text("I play (remove this part from the track)", color = C.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                instruments.forEachIndexed { index, label ->
-                    PillButton(label, { instrument = index }, tint = C.orange, filled = instrument == index)
-                }
-            }
-            Text("Searching this song for a backing track without ${instruments[instrument].lowercase()}…",
-                color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 10.dp))
-            PillButton("Restart track from beginning", {
-                restartYoutubeVideo(webView) { restarted ->
-                    playbackMessage = if (restarted) "Restarted from 0:00." else "Open a video first, then restart."
-                }
-            }, tint = C.orange, filled = true)
-            if (playbackMessage.isNotBlank()) Text(playbackMessage, color = C.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-            AndroidView(
-                factory = { webView },
-                modifier = Modifier.fillMaxWidth().height(520.dp),
-                update = { view -> if (view.tag != searchUrl) { view.tag = searchUrl; view.loadUrl(searchUrl) } },
-            )
-            Text("Choose a matching result in YouTube's player. AmpForge searches for the selected instrument to be removed; track availability depends on what has been uploaded.",
-                color = C.tertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
-        }
-    }
 }
 
 // ============================================================================ Settings
@@ -1070,6 +987,10 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
                 .buildUpon().appendQueryParameter("search_query", query).build().toString()
             editing = false
         }
+    }
+    // A preset's Backing button lands here with the song filled in.
+    LaunchedEffect(Backing.request) {
+        Backing.request?.let { song = it; part = 1; Backing.request = null; search() }
     }
     androidx.activity.compose.BackHandler(enabled = searchUrl != null && !editing) {
         if (webView.canGoBack()) webView.goBack() else editing = true
