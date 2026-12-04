@@ -116,13 +116,17 @@ fun LargeTitle(text: String, subtitle: String? = null, trailing: @Composable (()
 @Composable
 fun PowerButton() {
     val ctx = LocalContext.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val on = Amp.on
     val glow by animateFloatAsState(if (on) 1f else 0f, label = "glow")
     Box(
         Modifier.size(56.dp).shadow((14 * glow).dp, CircleShape, ambientColor = C.orange, spotColor = C.orange)
             .clip(CircleShape)
             .background(if (on) Brush.verticalGradient(listOf(Color(0xFFFFB340), Color(0xFFFF6A1F))) else SolidColor(C.card2))
-            .clickable { if (on || Amp.starting) Amp.turnOff(ctx) else if (PermissionGate.check()) Amp.turnOn(ctx) },
+            .clickable {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                if (on || Amp.starting) Amp.turnOff(ctx) else if (PermissionGate.check()) Amp.turnOn(ctx)
+            },
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.power, "Power", tint = if (on) Color.White else if (Amp.starting) C.orange else C.secondary, modifier = Modifier.size(26.dp))
@@ -133,17 +137,18 @@ fun PowerButton() {
 @Composable
 fun RecordButton() {
     val ctx = LocalContext.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val rec = Takes.recording
     Row(
         Modifier.height(44.dp).clip(CircleShape).background(if (rec) C.red.copy(alpha = 0.18f) else C.card2)
-            .clickable { Takes.toggle(ctx) }.padding(horizontal = 12.dp),
+            .clickable { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); Takes.toggle(ctx) }.padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(if (rec) 14.dp else 18.dp).clip(if (rec) RoundedCornerShape(3.dp) else CircleShape).background(C.red))
         if (rec) {
             Spacer(Modifier.width(8.dp))
             val t = Takes.seconds.toInt()
-            Text("%d:%02d".format(t / 60, t % 60), color = C.red, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("%d:%02d".format(t / 60, t % 60), color = C.red, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = Tabular)
         }
     }
 }
@@ -162,8 +167,8 @@ fun SavedTakeCard(modifier: Modifier = Modifier) {
             Text("Recording saved", color = C.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(f.nameWithoutExtension, color = C.secondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconPill(Icons.play, "Play", C.green) { Takes.play(ctx, f) }
-        IconPill(Icons.share, "Share", C.blue) { Takes.share(ctx, f) }
+        IconPill(Icons.play, "Play", C.label) { Takes.play(ctx, f) }
+        IconPill(Icons.share, "Share", C.label) { Takes.share(ctx, f) }
         IconPill(Icons.close, "Dismiss", C.secondary) { Takes.last = null }
     }
 }
@@ -201,7 +206,7 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
         StatusCard(r)
 
         // ---- Amp
-        SectionHeader("Amp", AMPS[model].tagline) { Toggle(Rig.on(P.AMP_ON), { Rig.toggle(P.AMP_ON) }, tint = C.orange) }
+        SectionHeader("Amp", AMPS[model].tagline) { Toggle(Rig.on(P.AMP_ON), { Rig.toggle(P.AMP_ON) }) }
         HorizontalPager(pager, Modifier.fillMaxWidth(), pageSpacing = 16.dp) { page ->
             val look = AMPS[page]
             val logo = if (page == P.MODEL_NEURAL) Rig.modelName?.removeSuffix(".nam") ?: "Neural" else look.name
@@ -222,7 +227,7 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconBubble(Icons.folder, C.blue)
+                Icon(Icons.folder, null, tint = C.orange, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(Rig.modelName?.removeSuffix(".nam") ?: "Choose a captured amp", color = C.label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -234,7 +239,7 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
 
         // ---- Cabinet
         val cab = Rig[P.CAB_TYPE].toInt()
-        SectionHeader("Cabinet", cabSubtitle(cab)) { Toggle(Rig.on(P.CAB_ON), { Rig.toggle(P.CAB_ON) }, tint = C.yellow) }
+        SectionHeader("Cabinet", cabSubtitle(cab)) { Toggle(Rig.on(P.CAB_ON), { Rig.toggle(P.CAB_ON) }) }
         Card {
             Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf("1×12", "2×12", "4×12", "IR").forEachIndexed { i, label ->
@@ -249,7 +254,7 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
         }
 
         // ---- Pedalboard
-        SectionHeader("Pedalboard", "Tap a footswitch to stomp · tap a pedal to tweak")
+        SectionHeader("Pedalboard", "Stomp the footswitch, tap a pedal to edit it")
         Row(
             Modifier.fillMaxWidth().pedalboard().horizontalScroll(rememberScrollState()).padding(14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -266,7 +271,7 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
                         Text(look.brand, color = C.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                         Text(look.name.lowercase().replaceFirstChar { it.uppercase() }, color = C.secondary, fontSize = 13.sp)
                     }
-                    Toggle(Rig.on(look.onParam), { Rig.toggle(look.onParam) }, tint = C.green)
+                    Toggle(Rig.on(look.onParam), { Rig.toggle(look.onParam) })
                 }
                 Spacer(Modifier.height(14.dp))
                 KnobRow {
@@ -301,9 +306,9 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
                             Knob("Mix", Rig[P.CHORUS_MIX], { Rig.set(P.CHORUS_MIX, it) }, accent = tint)
                         }
                         P.DELAY_ON -> {
-                            Knob("Time", Rig[P.DELAY_TIME], { Rig.set(P.DELAY_TIME, it) }, 60f, 1200f, 380f, C.blue, format = { "${it.roundToInt()} ms" })
-                            Knob("Repeats", Rig[P.DELAY_FB], { Rig.set(P.DELAY_FB, it) }, default = 3f, accent = C.blue)
-                            Knob("Mix", Rig[P.DELAY_MIX], { Rig.set(P.DELAY_MIX, it) }, default = 3f, accent = C.blue)
+                            Knob("Time", Rig[P.DELAY_TIME], { Rig.set(P.DELAY_TIME, it) }, 60f, 1200f, 380f, tint, format = { "${it.roundToInt()} ms" })
+                            Knob("Repeats", Rig[P.DELAY_FB], { Rig.set(P.DELAY_FB, it) }, default = 3f, accent = tint)
+                            Knob("Mix", Rig[P.DELAY_MIX], { Rig.set(P.DELAY_MIX, it) }, default = 3f, accent = tint)
                         }
                         else -> {
                             Knob("Size", Rig[P.REV_SIZE], { Rig.set(P.REV_SIZE, it) }, accent = tint)
@@ -320,8 +325,8 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
         Card {
             Column(Modifier.padding(16.dp)) {
                 KnobRow {
-                    Knob("Input", Rig[P.INPUT_GAIN], { Rig.set(P.INPUT_GAIN, it) }, -12f, 24f, 6f, C.blue, format = { "%+.0f dB".format(it) })
-                    Knob("Master", Rig[P.MASTER], { Rig.set(P.MASTER, it) }, -40f, 6f, -6f, C.blue, format = { "%+.0f dB".format(it) })
+                    Knob("Input", Rig[P.INPUT_GAIN], { Rig.set(P.INPUT_GAIN, it) }, -12f, 24f, 6f, C.orange, format = { "%+.0f dB".format(it) })
+                    Knob("Master", Rig[P.MASTER], { Rig.set(P.MASTER, it) }, -40f, 6f, -6f, C.orange, format = { "%+.0f dB".format(it) })
                 }
             }
         }
@@ -404,7 +409,7 @@ fun StatusCard(r: Readings) {
     Card {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBubble(Icons.cable, if (input?.external == true) C.green else C.card3)
+                Icon(Icons.cable, null, tint = if (input?.external == true) C.green else C.secondary, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(input?.name ?: "No input", color = C.label, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -451,28 +456,6 @@ private fun MeterLine(label: String, level: Float) {
     }
 }
 
-@Composable
-fun Pedal(title: String, subtitle: String?, tint: Color, icon: ImageVector, onParam: Int? = null, content: @Composable ColumnScope.() -> Unit) {
-    val enabled = onParam == null || Rig.on(onParam)
-    Spacer(Modifier.height(12.dp))
-    Card {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(if (enabled) tint else C.card3))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(title, color = C.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    if (subtitle != null) Text(subtitle, color = C.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (onParam != null) Toggle(enabled, { Rig.toggle(onParam) }, tint = tint)
-            }
-            if (enabled) {
-                Spacer(Modifier.height(14.dp))
-                content()
-            }
-        }
-    }
-}
 
 // ============================================================================ Library sheet
 
@@ -500,7 +483,7 @@ fun LibrarySheet(kind: String, onDismiss: () -> Unit, onPick: (String) -> Unit) 
                 color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
             )
             Column(Modifier.clip(RoundedCornerShape(14.dp)).background(C.card2)) {
-                ListRow("Import from files", icon = Icons.folder, iconTint = C.blue, divider = items.isNotEmpty(),
+                ListRow("Import from files", icon = Icons.folder, iconTint = C.orange, tile = false, divider = items.isNotEmpty(),
                     onClick = { importer.launch(arrayOf("*/*")) })
                 items.forEachIndexed { i, n ->
                     val current = n == (if (kind == "models") Rig.modelName else Rig.irName)
@@ -562,7 +545,7 @@ fun TunerBody(r: Readings) {
                 }
                 Text(
                     when { !Amp.on -> "Turn the amp on to tune"; hz <= 0 -> "Play a string"; else -> "%+.0f cents · %.1f Hz".format(held.third, hz) },
-                    color = C.secondary, fontSize = 15.sp,
+                    color = C.secondary, fontSize = 15.sp, style = Tabular,
                 )
             }
         }
@@ -936,7 +919,7 @@ private fun ManageLibrarySheet(kind: String, onDismiss: () -> Unit) {
             Text(if (kind == "models") "Amp models" else "Cab IRs", color = C.label, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 12.dp))
             Column(Modifier.clip(RoundedCornerShape(14.dp)).background(C.card2)) {
-                ListRow("Import from files", icon = Icons.folder, iconTint = C.blue, divider = items.isNotEmpty(), onClick = { importer.launch(arrayOf("*/*")) })
+                ListRow("Import from files", icon = Icons.folder, iconTint = C.orange, tile = false, divider = items.isNotEmpty(), onClick = { importer.launch(arrayOf("*/*")) })
                 items.forEachIndexed { i, n ->
                     ListRow(n.substringBeforeLast('.'), divider = i < items.lastIndex, trailing = {
                         Icon(Icons.trash, "Delete", tint = C.red, modifier = Modifier.size(20.dp).clickable {
@@ -1074,7 +1057,7 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         options.forEachIndexed { index, label ->
-                            PillButton(label, { part = index }, tint = C.orange, filled = part == index)
+                            Chip(label, part == index) { part = index }
                         }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -1102,23 +1085,22 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
                 }
                 Spacer(Modifier.width(8.dp))
                 Box(
-                    Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(C.orange.copy(alpha = 0.16f)).clickable {
+                    Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(C.card).clickable {
                         restartYoutubeVideo(webView) { restarted ->
                             playbackMessage = if (restarted) "Restarted from 0:00." else "Open a video first, then restart."
                         }
                     },
                     contentAlignment = Alignment.Center,
-                ) { Icon(Icons.restart, "Restart track", tint = C.orange, modifier = Modifier.size(20.dp)) }
+                ) { Icon(Icons.restart, "Restart track", tint = C.label, modifier = Modifier.size(20.dp)) }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PillButton("Chords", {
+                Chip("Chords", Listen.chords) {
                     if (Listen.chords) { Listen.chords = false; Listen.stopIfIdle() }
                     else Listen.request(ctx) { ok -> Listen.chords = ok; if (!ok) playbackMessage = "Chords need the screen-recording prompt allowed." }
-                }, tint = C.orange, filled = Listen.chords)
+                }
                 listOf(0.5f, 0.75f, 0.9f, 1f).forEach { rate ->
-                    PillButton(if (rate == 1f) "100%" else "${(rate * 100).toInt()}%", { speed = rate; setYoutubeSpeed(webView, rate) },
-                        tint = C.blue, filled = speed == rate)
+                    Chip(if (rate == 1f) "100%" else "${(rate * 100).toInt()}%", speed == rate) { speed = rate; setYoutubeSpeed(webView, rate) }
                 }
             }
             if (Listen.chords) ChordStrip()
@@ -1176,20 +1158,22 @@ fun StudioScreen(pad: PaddingValues) {
     var version by remember { mutableIntStateOf(0) }
     val items = remember(version, Takes.last, Takes.recording) { Takes.list(ctx) }
     ScreenColumn(pad) {
-        LargeTitle("Studio", "Record and share your playing")
+        LargeTitle("Studio")
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StudioTile(
                 if (Takes.recording) "Stop" else "Record audio",
-                if (Takes.recording) "%d:%02d".format(Takes.seconds.toInt() / 60, Takes.seconds.toInt() % 60) else "Amp, effects and backing",
+                if (Takes.recording) "%d:%02d".format(Takes.seconds.toInt() / 60, Takes.seconds.toInt() % 60) else "WAV · amp, pedals and backing",
                 C.red, Modifier.weight(1f),
             ) { Takes.toggle(ctx) }
-            StudioTile("Record video", "Camera with your amp sound", C.orange, Modifier.weight(1f)) { VideoTake.open = true }
+            StudioTile("Record video", "MP4 · camera with your amp sound", C.orange, Modifier.weight(1f)) { VideoTake.open = true }
         }
         if (!Amp.on) Text("Turn the amp on first (power button on the Rig tab).", color = C.secondary, fontSize = 13.sp,
             modifier = Modifier.padding(start = 4.dp, top = 10.dp))
-        SectionHeader("My recordings", if (items.isEmpty()) "Nothing yet" else "${items.size} saved")
-        if (items.isNotEmpty()) Card {
+        SectionHeader("My recordings")
+        if (items.isEmpty()) Text("Takes you record show up here, ready to play or share.", color = C.secondary, fontSize = 15.sp,
+            modifier = Modifier.padding(start = 4.dp))
+        else Card {
             Column {
                 items.forEachIndexed { i, f ->
                     val secs = (f.length() - 44) / (4 * 48000)
@@ -1197,7 +1181,7 @@ fun StudioScreen(pad: PaddingValues) {
                         icon = if (f.extension == "mp4") Icons.camera else Icons.backing, iconTint = if (f.extension == "mp4") C.orange else C.red,
                         divider = i < items.lastIndex, onClick = { Takes.play(ctx, f) }, trailing = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconPill(Icons.share, "Share", C.blue) { Takes.share(ctx, f) }
+                                IconPill(Icons.share, "Share", C.label) { Takes.share(ctx, f) }
                                 IconPill(Icons.trash, "Delete", C.red) { f.delete(); if (Takes.last == f) Takes.last = null; version++ }
                             }
                         })

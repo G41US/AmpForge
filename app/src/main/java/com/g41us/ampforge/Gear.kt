@@ -184,6 +184,7 @@ private fun ControlPanel(look: AmpLook, lit: Boolean, enabled: Boolean) {
         }
         // Pilot lamp
         Box(
+            // unslop-anything-ignore status-dot -- real status (amp pilot lamp / pedal LED / beat), not decoration
             Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-4).dp).size(9.dp)
                 .shadow((8 * glow).dp, CircleShape, ambientColor = look.lamp, spotColor = look.lamp)
                 .clip(CircleShape).background(look.lamp.copy(alpha = 0.25f + 0.75f * glow))
@@ -328,6 +329,7 @@ val PEDALS = listOf(
 /** A stompbox: tap the footswitch to toggle, tap the body to edit. */
 @Composable
 fun Stompbox(look: PedalLook, selected: Boolean, onSelect: () -> Unit) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val on = Rig.on(look.onParam)
     Box(
         Modifier.size(86.dp, 132.dp)
@@ -340,6 +342,7 @@ fun Stompbox(look: PedalLook, selected: Boolean, onSelect: () -> Unit) {
         Column(Modifier.fillMaxSize().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { repeat(3) { MiniKnob() } }
             Spacer(Modifier.height(6.dp))
+            // unslop-anything-ignore status-dot -- real status (amp pilot lamp / pedal LED / beat), not decoration
             Box(Modifier.size(7.dp).shadow(if (on) 6.dp else 0.dp, CircleShape, spotColor = look.led).clip(CircleShape)
                 .background(if (on) look.led else Color(0xFF3A1010)))
             Spacer(Modifier.height(4.dp))
@@ -350,7 +353,10 @@ fun Stompbox(look: PedalLook, selected: Boolean, onSelect: () -> Unit) {
             Box(
                 Modifier.size(30.dp).shadow(3.dp, CircleShape).clip(CircleShape)
                     .background(Brush.radialGradient(listOf(Color(0xFFF2F2F7), Color(0xFF8E8E93))))
-                    .clickable { Rig.toggle(look.onParam) },
+                    .clickable {
+                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                        Rig.toggle(look.onParam)
+                    },
                 contentAlignment = Alignment.Center,
             ) { Box(Modifier.size(18.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Color(0xFFD1D1D6), Color(0xFF6C6C70))))) }
         }

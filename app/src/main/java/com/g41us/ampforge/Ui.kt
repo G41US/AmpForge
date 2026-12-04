@@ -77,18 +77,23 @@ fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), color = C.secondary, fontSize = 13.sp, letterSpacing = 0.4.sp,
-        modifier = modifier.padding(start = 16.dp, bottom = 6.dp, top = 18.dp))
+    Text(text, color = C.secondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+        modifier = modifier.padding(start = 4.dp, bottom = 8.dp, top = 22.dp))
 }
 
 /** iOS-style switch. */
 @Composable
-fun Toggle(checked: Boolean, onChange: (Boolean) -> Unit, tint: Color = C.green) {
-    val track by animateColorAsState(if (checked) tint else C.card3, label = "track")
+fun Toggle(checked: Boolean, onChange: (Boolean) -> Unit, @Suppress("UNUSED_PARAMETER") tint: Color = C.green) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // Green is the one colour for "on" across the app.
+    val track by animateColorAsState(if (checked) C.green else C.card3, label = "track")
     val x by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 600f), label = "thumb")
     Box(
         Modifier.size(51.dp, 31.dp).clip(CircleShape).background(track)
-            .clickable(remember { MutableInteractionSource() }, null) { onChange(!checked) }
+            .clickable(remember { MutableInteractionSource() }, null) {
+                haptic.performHapticFeedback(if (checked) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn)
+                onChange(!checked)
+            }
     ) {
         Box(Modifier.padding(2.dp).offset(x = (20 * x).dp).size(27.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(Color.White))
     }
@@ -210,6 +215,7 @@ fun ListRow(
     subtitle: String? = null,
     icon: ImageVector? = null,
     iconTint: Color = C.blue,
+    tile: Boolean = true,
     trailing: @Composable (() -> Unit)? = null,
     divider: Boolean = true,
     onClick: (() -> Unit)? = null,
@@ -220,7 +226,10 @@ fun ListRow(
                 .padding(horizontal = 16.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) { IconBubble(icon, iconTint); Spacer(Modifier.width(12.dp)) }
+            if (icon != null) {
+                if (tile) IconBubble(icon, iconTint) else Icon(icon, null, tint = iconTint, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(12.dp))
+            }
             Column(Modifier.weight(1f)) {
                 Text(title, color = C.label, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (subtitle != null) Text(subtitle, color = C.secondary, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -230,3 +239,19 @@ fun ListRow(
         if (divider) Box(Modifier.padding(start = if (icon != null) 58.dp else 16.dp).fillMaxWidth().height(0.5.dp).background(C.sep))
     }
 }
+
+/** Selection chip: neutral until chosen, then the brand accent. */
+@Composable
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.height(36.dp).clip(CircleShape).background(if (selected) C.orange else C.card2)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = if (selected) Color.Black else C.label, fontSize = 15.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+    }
+}
+
+/** Numbers that change while you watch (BPM, timers, tuner) keep their width. */
+val Tabular = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")

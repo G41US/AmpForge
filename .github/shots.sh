@@ -41,5 +41,10 @@ adb shell input tap 540 640; sleep 1
 adb shell input text "Wonderwall%sOasis"; sleep 1
 adb shell input keyevent KEYCODE_ENTER; sleep 12
 shot 5b_backing_results
+# Large text check
+adb shell settings put system font_scale 1.5; sleep 2
+tab 0; sleep 2; shot 10_rig_large_text
+tab 5; sleep 2; shot 10b_settings_large_text
+adb shell settings put system font_scale 1.0
 adb logcat -d | grep -iE "AmpForge|FATAL|AndroidRuntime" | tail -80 >> shots/log.txt
 exit 0

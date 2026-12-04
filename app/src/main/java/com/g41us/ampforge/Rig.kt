@@ -720,6 +720,7 @@ object Rig {
 
     val stylePresets: List<Preset> = listOf(
         style("Glass Clean", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.TREBLE to 6.5f, P.PRESENCE to 6f, P.CAB_TYPE to 0f, P.REV_MIX to 3f, P.REV_SIZE to 6f),
+        // unslop-anything-ignore sparkle-icon -- preset name 'Highlife Sparkle', not an icon
         style("Highlife Sparkle", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.TREBLE to 7f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 4f, P.CHORUS_MIX to 3f, P.CAB_TYPE to 0f, P.REV_MIX to 2f),
         style("Afrobeats Pluck", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 3.5f, P.MID to 6f, P.TREBLE to 7f, P.DELAY_ON to 1f, P.DELAY_TIME to 180f, P.DELAY_FB to 1f, P.DELAY_MIX to 2f, P.CAB_TYPE to 1f, P.REV_MIX to 1.5f),
         style("Funk Rhythm", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4.5f, P.BASS to 4f, P.MID to 6f, P.TREBLE to 7f, P.GATE_THRESH to -55f, P.CAB_TYPE to 1f, P.REV_MIX to 1f),

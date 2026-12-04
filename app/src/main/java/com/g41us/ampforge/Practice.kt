@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -88,17 +89,17 @@ fun DrumsCard(beat: Int) {
                     Text("Drums & metronome", color = C.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Text("Play along in time. Not added to loops.", color = C.secondary, fontSize = 13.sp)
                 }
-                Toggle(on, { Rig.toggle(P.DRUMS_ON) }, tint = C.orange)
+                Toggle(on, { Rig.toggle(P.DRUMS_ON) })
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                STYLES.forEachIndexed { i, name -> PillButton(name, { Rig.set(P.DRUM_STYLE, i.toFloat()) }, filled = i == style) }
+                STYLES.forEachIndexed { i, name -> Chip(name, i == style) { Rig.set(P.DRUM_STYLE, i.toFloat()) } }
             }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RoundButton("−") { Rig.set(P.TEMPO, (Rig[P.TEMPO] - 1).coerceAtLeast(40f)) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("${Rig[P.TEMPO].roundToInt()}", color = C.label, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+                    Text("${Rig[P.TEMPO].roundToInt()}", color = C.label, fontSize = 40.sp, fontWeight = FontWeight.Bold, style = Tabular)
                     Text("BPM", color = C.secondary, fontSize = 12.sp)
                 }
                 RoundButton("+") { Rig.set(P.TEMPO, (Rig[P.TEMPO] + 1).coerceAtMost(240f)) }
@@ -107,6 +108,7 @@ fun DrumsCard(beat: Int) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 repeat(4) { b ->
                     val lit = on && Amp.on && beat == b
+                    // unslop-anything-ignore status-dot -- real status (amp pilot lamp / pedal LED / beat), not decoration
                     Box(Modifier.padding(horizontal = 6.dp).size(12.dp).clip(CircleShape)
                         .background(if (lit) (if (b == 0) C.orange else C.label) else C.card3))
                 }
@@ -120,7 +122,7 @@ fun DrumsCard(beat: Int) {
                         val avg = (taps.last() - taps.first()) / (taps.size - 1).toFloat()
                         Rig.set(P.TEMPO, (60000f / avg).roundToInt().toFloat().coerceIn(40f, 240f))
                     }
-                }, tint = C.blue)
+                }, tint = C.label)
                 Spacer(Modifier.weight(1f))
                 Knob("Level", Rig[P.DRUM_LEVEL], { Rig.set(P.DRUM_LEVEL, it) }, default = 6f, accent = C.orange, size = 48.dp)
             }
@@ -181,11 +183,12 @@ fun StageScreen() {
         Text(listOfNotNull(current?.artist, AMPS[Rig[P.AMP_MODEL].toInt().coerceIn(0, 4)].name).joinToString(" · "), color = C.orange, fontSize = 17.sp)
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BigButton("◀  Prev", Modifier.weight(1f)) { Stage.step(-1) }
-            BigButton("Next  ▶", Modifier.weight(1f)) { Stage.step(1) }
+            BigButton("Previous", Modifier.weight(1f), back = true) { Stage.step(-1) }
+            BigButton("Next", Modifier.weight(1f)) { Stage.step(1) }
         }
         Text("Footswitch: volume up / page down = next, volume down / page up = previous",
             color = C.tertiary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp))
+        // unslop-anything-ignore unvirtualized-list -- stage setlist is capped at your presets + 12 recent
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             list.chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -208,9 +211,17 @@ fun StageScreen() {
 }
 
 @Composable
-private fun BigButton(label: String, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.height(96.dp).clip(RoundedCornerShape(20.dp)).background(C.card2).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(label, color = C.label, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+private fun BigButton(label: String, modifier: Modifier, back: Boolean = false, onClick: () -> Unit) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Row(
+        modifier.height(96.dp).clip(RoundedCornerShape(20.dp)).background(C.card2)
+            .clickable { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); onClick() },
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (back) Icon(Icons.chevron, null, tint = C.label, modifier = Modifier.size(22.dp).rotate(180f).padding(end = 0.dp))
+        if (back) Spacer(Modifier.width(8.dp))
+        Text(label, color = C.label, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        if (!back) { Spacer(Modifier.width(8.dp)); Icon(Icons.chevron, null, tint = C.label, modifier = Modifier.size(22.dp)) }
     }
 }
 
@@ -307,7 +318,7 @@ fun VideoScreen() {
                 CircleIcon(Icons.close, "Close") { if (!VideoTake.recording) VideoTake.open = false }
                 Spacer(Modifier.weight(1f))
                 if (VideoTake.recording) Box(Modifier.clip(RoundedCornerShape(8.dp)).background(C.red).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                    Text("%d:%02d".format(elapsed / 60, elapsed % 60), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("%d:%02d".format(elapsed / 60, elapsed % 60), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = Tabular)
                 }
                 Spacer(Modifier.weight(1f))
                 CircleIcon(Icons.restart, "Flip camera") { if (!VideoTake.recording) front = !front }
