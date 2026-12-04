@@ -313,9 +313,11 @@ fun VideoScreen() {
                 CircleIcon(Icons.restart, "Flip camera") { if (!VideoTake.recording) front = !front }
             }
             Spacer(Modifier.weight(1f))
-            if (!Amp.on) Text("Turn the amp on so your guitar is in the video.", color = Color.White, fontSize = 14.sp,
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
-            if (VideoTake.saving) Text("Saving video…", color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
+            val hint = when { VideoTake.saving -> "Saving video…"; !Amp.on -> "Turn the amp on so your guitar is in the video."; else -> null }
+            if (hint != null) Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
+                Text(hint, color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xAA000000)).padding(horizontal = 12.dp, vertical = 6.dp))
+            }
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier.size(78.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)).clickable(enabled = granted && !VideoTake.saving) {
