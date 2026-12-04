@@ -30,6 +30,11 @@ object Native {
     fun recStop(): Float = if (loaded) nRecStop() else 0f
     fun recSeconds(): Float = if (loaded) nRecSeconds() else 0f
 
+    /** Backing-track audio for chord recognition; chord() returns -1 or 0..11 major, 12..23 minor. */
+    fun chordPush(stereo: FloatArray, frames: Int) { if (loaded) nChordPush(stereo, frames) }
+    fun chord(): Int = if (loaded) nChord() else -1
+    fun drumBeat(): Int = if (loaded) nDrumBeat() else 0
+
     /** Measures 2 s of idle input. learnedNoise() returns 1 while measuring, then the floor in dB. */
     fun learnNoise() { if (loaded) nLearnNoise() }
     fun learnedNoise(): Float = if (loaded) nLearnedNoise() else -96f
@@ -53,6 +58,9 @@ object Native {
     @JvmStatic private external fun nRecPushBacking(stereo: FloatArray, frames: Int)
     @JvmStatic private external fun nRecStop(): Float
     @JvmStatic private external fun nRecSeconds(): Float
+    @JvmStatic private external fun nChordPush(stereo: FloatArray, frames: Int)
+    @JvmStatic private external fun nChord(): Int
+    @JvmStatic private external fun nDrumBeat(): Int
     @JvmStatic private external fun nLearnNoise()
     @JvmStatic private external fun nLearnedNoise(): Float
     @JvmStatic private external fun nLooper(cmd: Int)
@@ -75,7 +83,8 @@ object P {
     const val LOOP_LEVEL = 31
     const val HUM_CUT = 32
     const val DEHISS = 33
-    const val COUNT = 34
+    const val DRUMS_ON = 34; const val DRUM_STYLE = 35; const val TEMPO = 36; const val DRUM_LEVEL = 37
+    const val COUNT = 38
 
     val DEFAULTS = floatArrayOf(
         6f,
@@ -91,6 +100,7 @@ object P {
         7f,
         1f,
         6f,
+        0f, 1f, 100f, 6f,
     )
 
     const val MODEL_NEURAL = 4

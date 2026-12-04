@@ -125,6 +125,8 @@ object Amp {
 
     fun turnOff(context: Context) {
         Takes.stop()
+        Listen.chords = false
+        Listen.stopIfIdle()
         worker.execute { Native.stop() }
         on = false
         starting = false
@@ -177,12 +179,11 @@ class AmpService : Service() {
                 (if (consent != null) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
             if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, type) else startForeground(1, n)
         } catch (_: Exception) {
-            if (consent == null) stopSelf()
-            Takes.backingFailed()
+            if (consent == null) stopSelf() else Listen.failed()
             return START_NOT_STICKY
         }
         // Android requires the projection to be fetched only after the service is a media-projection foreground service.
-        if (consent != null) Takes.beginWithBacking(this, intent.getIntExtra(EXTRA_CODE, 0), consent)
+        if (consent != null) Listen.started(this, intent.getIntExtra(EXTRA_CODE, 0), consent)
         return START_NOT_STICKY
     }
 
@@ -212,6 +213,12 @@ object Footswitch {
 
     /** Returns true when the key was used. */
     fun handle(e: android.view.KeyEvent): Boolean {
+        // On stage the footswitch always steps through presets.
+        if (Stage.open) {
+            val d = when (e.keyCode) { in MAIN -> 1; in STOP -> -1; else -> return false }
+            if (e.action == android.view.KeyEvent.ACTION_DOWN && e.repeatCount == 0) Stage.step(d)
+            return true
+        }
         if (!enabled || !Amp.on) return false
         val cmd = when (e.keyCode) { in MAIN -> 1; in STOP -> 2; else -> return false }
         if (e.action == android.view.KeyEvent.ACTION_DOWN && e.repeatCount == 0) Native.looper(cmd)
@@ -232,34 +239,13 @@ object Takes {
 
     fun toggle(context: Context) = if (recording) stop() else start(context)
 
-    /** Set by MainActivity: shows Android's screen-recording prompt, needed to capture the backing track. */
-    var askForBacking: (() -> Unit)? = null
-    private var capture: BackingCapture? = null
-
     private fun start(context: Context) {
         if (!Amp.on) { Rig.message = "Turn the amp on first."; return }
-        if (Backing.loaded && askForBacking != null) askForBacking?.invoke() else begin(context, false)
+        if (Backing.loaded) Listen.request(context) { ok ->
+            if (!ok) Rig.message = "Recording your guitar only."
+            begin(context, ok)
+        } else begin(context, false)
     }
-
-    /** Consent result from the prompt; null code means the user said no, so record the guitar alone. */
-    fun onConsent(context: Context, code: Int, data: Intent?) {
-        if (data == null || code != android.app.Activity.RESULT_OK) { Rig.message = "Recording your guitar only."; begin(context, false); return }
-        ContextCompat.startForegroundService(context, Intent(context, AmpService::class.java)
-            .putExtra(AmpService.EXTRA_CODE, code).putExtra(AmpService.EXTRA_PROJECTION, data))
-    }
-
-    fun beginWithBacking(service: Service, code: Int, data: Intent) {
-        if (!begin(service, true)) return
-        try {
-            val mpm = service.getSystemService(android.media.projection.MediaProjectionManager::class.java)
-            val projection = mpm.getMediaProjection(code, data) ?: return backingFailed()
-            capture = BackingCapture(projection).also { it.start() }
-        } catch (_: Exception) {
-            backingFailed()
-        }
-    }
-
-    fun backingFailed() { Rig.message = "Couldn't capture the backing track; recording your guitar only." }
 
     private fun begin(context: Context, withBacking: Boolean): Boolean {
         val name = "AmpForge " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date()) + ".wav"
@@ -271,25 +257,77 @@ object Takes {
 
     fun stop() {
         if (!recording) return
-        capture?.stop(); capture = null
         val secs = Native.recStop()
         recording = false; seconds = 0f
+        Listen.stopIfIdle()
         val f = file ?: return
         if (secs < 0.5f) { f.delete(); Rig.message = "Recording too short."; return }
         last = f
     }
 
+    fun mime(f: java.io.File) = if (f.extension == "mp4") "video/mp4" else "audio/wav"
+
     fun share(context: Context, f: java.io.File) {
         val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.updates", f)
-        val send = Intent(Intent.ACTION_SEND).setType("audio/wav").putExtra(Intent.EXTRA_STREAM, uri)
+        val send = Intent(Intent.ACTION_SEND).setType(mime(f)).putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(Intent.createChooser(send, "Share recording"))
     }
 
     fun play(context: Context, f: java.io.File) {
         val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.updates", f)
-        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "audio/wav").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime(f)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         try { context.startActivity(view) } catch (_: Exception) { share(context, f) }
+    }
+}
+
+/**
+ * One capture of the backing track, shared by recordings and chord display, so Android's
+ * screen-recording prompt is shown once and both features use the same session.
+ */
+object Listen {
+    /** Set by MainActivity: shows Android's screen-recording prompt. */
+    var ask: (() -> Unit)? = null
+    var chords by mutableStateOf(false)
+    var active by mutableStateOf(false)
+        private set
+    private var capture: BackingCapture? = null
+    private var waiting: ((Boolean) -> Unit)? = null
+
+    /** Calls back with true once the backing is being captured, false if the user declined. */
+    fun request(context: Context, onReady: (Boolean) -> Unit) {
+        if (active) return onReady(true)
+        val prompt = ask ?: return onReady(false)
+        waiting = onReady
+        prompt()
+    }
+
+    fun onConsent(context: Context, code: Int, data: Intent?) {
+        if (data == null || code != android.app.Activity.RESULT_OK) return finish(false)
+        ContextCompat.startForegroundService(context, Intent(context, AmpService::class.java)
+            .putExtra(AmpService.EXTRA_CODE, code).putExtra(AmpService.EXTRA_PROJECTION, data))
+    }
+
+    /** Called by AmpService once it is a media-projection foreground service. */
+    fun started(service: Service, code: Int, data: Intent) {
+        try {
+            val mpm = service.getSystemService(android.media.projection.MediaProjectionManager::class.java)
+            val projection = mpm.getMediaProjection(code, data) ?: return failed()
+            capture = BackingCapture(projection).also { it.start() }
+            active = true
+            finish(true)
+        } catch (_: Exception) {
+            failed()
+        }
+    }
+
+    fun failed() { Rig.message = "Couldn't capture the backing track."; finish(false) }
+
+    private fun finish(ok: Boolean) { val w = waiting; waiting = null; w?.invoke(ok) }
+
+    fun stopIfIdle() {
+        if (Takes.recording || VideoTake.recording || chords) return
+        capture?.stop(); capture = null; active = false
     }
 }
 
@@ -317,7 +355,10 @@ class BackingCapture(private val projection: android.media.projection.MediaProje
             rec.startRecording()
             while (running) {
                 val n = rec.read(buf, 0, buf.size, android.media.AudioRecord.READ_BLOCKING)
-                if (n > 0) Native.recPushBacking(buf, n / 2)
+                if (n > 0) {
+                    Native.recPushBacking(buf, n / 2)
+                    if (Listen.chords) Native.chordPush(buf, n / 2)
+                }
             }
             rec.stop(); rec.release()
         }.apply { priority = Thread.MAX_PRIORITY; start() }

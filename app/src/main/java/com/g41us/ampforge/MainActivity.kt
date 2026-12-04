@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val projectionConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        Takes.onConsent(this, result.resultCode, result.data)
+        Listen.onConsent(this, result.resultCode, result.data)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
         Rig.init(this)
         Amp.init(this)
         Footswitch.init(this)
-        Takes.askForBacking = {
+        Listen.ask = {
             val mpm = getSystemService(android.media.projection.MediaProjectionManager::class.java)
             projectionConsent.launch(mpm.createScreenCaptureIntent())
         }
@@ -113,6 +113,7 @@ fun App(ensurePermission: () -> Boolean) {
             Native.poll(buf, tab == 1)
             r.hz = buf[0]; r.level = buf[1]; r.inPeak = buf[2]; r.outPeak = buf[3]; r.load = buf[4]; r.latency = buf[5]
             if (Takes.recording) Takes.seconds = Native.recSeconds()
+            r.beat = Native.drumBeat()
             Native.looperPoll(loop)
             r.loopState = loop[0].toInt(); r.loopPos = loop[1]; r.loopLen = loop[2]; r.loopUndo = loop[3] > 0.5f
             if (Native.takeDisconnected() && Amp.on) Amp.restart()
@@ -156,6 +157,8 @@ fun App(ensurePermission: () -> Boolean) {
             }
             Spacer(Modifier.height(nav))
         }
+        if (Stage.open) StageScreen()
+        if (VideoTake.open) VideoScreen()
         SavedTakeCard(Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight + nav + 10.dp).padding(horizontal = 12.dp))
         Rig.message?.let { msg ->
             LaunchedEffect(msg) { delay(3500); Rig.message = null }

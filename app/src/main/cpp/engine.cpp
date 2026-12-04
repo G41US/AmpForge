@@ -15,6 +15,7 @@
 
 #include "chain.h"
 #include "recorder.h"
+#include "chords.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "AmpForge", __VA_ARGS__)
 
@@ -26,6 +27,7 @@ class Engine : public FullDuplexStream, public AudioStreamErrorCallback {
 public:
     af::Chain chain;
     af::Recorder recorder;
+    af::ChordDetector chords;
 
     std::string open(int inputId, int outputId, bool lowLatency) {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -293,6 +295,14 @@ JNIEXPORT void JNICALL Java_com_g41us_ampforge_Native_nRecPushBacking(JNIEnv* en
 }
 JNIEXPORT jfloat JNICALL Java_com_g41us_ampforge_Native_nRecStop(JNIEnv*, jclass) { return engine().recorder.stop(); }
 JNIEXPORT jfloat JNICALL Java_com_g41us_ampforge_Native_nRecSeconds(JNIEnv*, jclass) { return engine().recorder.seconds(); }
+
+JNIEXPORT void JNICALL Java_com_g41us_ampforge_Native_nChordPush(JNIEnv* env, jclass, jfloatArray data, jint frames) {
+    jfloat* p = env->GetFloatArrayElements(data, nullptr);
+    engine().chords.push(p, frames);
+    env->ReleaseFloatArrayElements(data, p, JNI_ABORT);
+}
+JNIEXPORT jint JNICALL Java_com_g41us_ampforge_Native_nChord(JNIEnv*, jclass) { return engine().chords.detect(); }
+JNIEXPORT jint JNICALL Java_com_g41us_ampforge_Native_nDrumBeat(JNIEnv*, jclass) { return engine().chain.drums.beat_.load(); }
 
 JNIEXPORT jstring JNICALL Java_com_g41us_ampforge_Native_nDescribe(JNIEnv* env, jclass) {
     return env->NewStringUTF(engine().describe().c_str());

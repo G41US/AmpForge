@@ -284,6 +284,8 @@ object Rig {
     var presetName by mutableStateOf("Classic Crunch")
     var userPresets = mutableStateListOf<Preset>()
     var message by mutableStateOf<String?>(null)
+    /** Last presets used, newest first; feeds the stage-mode setlist. */
+    val recent = mutableStateListOf<String>()
     var learning by mutableStateOf(false)
     val noiseFloor: Float? get() = prefs.getFloat("noiseFloor", 1f).takeIf { it < 0f }
 
@@ -317,6 +319,7 @@ object Rig {
             for (i in 0 until minOf(a.length(), P.COUNT)) values[i] = a.getDouble(i).toFloat()
         }
         values[P.MUTE] = 0f
+        prefs.getString("recent", null)?.let { s -> val a = JSONArray(s); for (i in 0 until a.length()) recent += a.getString(i) }
         modelName = prefs.getString("model", null)?.takeIf { modelFile(it).exists() }
         irName = prefs.getString("ir", null)?.takeIf { irFile(it).exists() }
         presetName = prefs.getString("preset", presetName) ?: presetName
@@ -748,7 +751,7 @@ object Rig {
     private fun style(name: String, vararg o: Pair<Int, Float>) = Preset(name, values(o), builtIn = true, category = "Styles")
 
     fun apply(p: Preset) {
-        val keep = setOf(P.INPUT_GAIN, P.MASTER, P.MUTE, P.LOOP_LEVEL, P.HUM_CUT, P.DEHISS, P.GATE_THRESH)
+        val keep = setOf(P.INPUT_GAIN, P.MASTER, P.MUTE, P.LOOP_LEVEL, P.HUM_CUT, P.DEHISS, P.GATE_THRESH, P.DRUMS_ON, P.DRUM_STYLE, P.TEMPO, P.DRUM_LEVEL)
         for (i in 0 until P.COUNT) if (i !in keep) set(i, p.values[i])
         // The gate follows your rig's measured noise, never going below what the preset asks for.
         val floor = noiseFloor
@@ -759,6 +762,9 @@ object Rig {
             if (p.values[P.CAB_TYPE] == P.CAB_CUSTOM.toFloat() && irName == null) set(P.CAB_TYPE, 2f)
         }
         presetName = p.name
+        recent.remove(p.name); recent.add(0, p.name)
+        while (recent.size > 12) recent.removeAt(recent.lastIndex)
+        prefs.edit().putString("recent", JSONArray(recent.toList()).toString()).apply()
         save()
     }
 

@@ -96,6 +96,18 @@ object Icons {
 
     val close = icon("close", width = 2f) { moveTo(6f, 6f); lineTo(18f, 18f); moveTo(18f, 6f); lineTo(6f, 18f) }
 
+    /** video */
+    val camera = icon("camera") {
+        roundRect(2.5f, 6.5f, 15.5f, 17.5f, 2.5f)
+        moveTo(15.5f, 10.5f); lineTo(21.5f, 7f); lineTo(21.5f, 17f); lineTo(15.5f, 13.5f)
+    }
+
+    /** music.mic: stage */
+    val stage = icon("stage") {
+        circle(15f, 8f, 4.5f)
+        moveTo(12f, 11f); lineTo(4f, 19.5f); lineTo(5.5f, 21f); lineTo(13.5f, 12.5f)
+    }
+
     val power = icon("power", width = 2.2f) {
         moveTo(12f, 3f); lineTo(12f, 11f)
         moveTo(7.2f, 5.8f); arcTo(8f, 8f, 0f, true, false, 16.8f, 5.8f)

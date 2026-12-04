@@ -22,6 +22,7 @@ static const float kDefaults[kParamCount] = {
     7,            // loop level
     1,            // hum cut 50 Hz
     6,            // de-hiss
+    0, 1, 100, 6, // drums: off, rock, 100 BPM, level
 };
 
 Chain::Chain() {
@@ -55,6 +56,7 @@ void Chain::init(float fs, int maxBlock) {
     delay_.init(fs);
     reverb_.init(fs);
     chorus_.init(fs);
+    drums.init(fs);
     stereo_.assign(size_t(maxBlock_) * 2, 0.0f);
     inGain_.init(fs, 20, dbToGain(param(kInputGain)));
     master_.init(fs, 20, dbToGain(param(kMaster)));
@@ -268,6 +270,9 @@ void Chain::processChunk(const float* in, float* out, int n) {
         stereo_[2 * i + 1] = r;
     }
     looper.process(stereo_.data(), stereo_.data(), n, p[kLoopLevel] / 7.0f);
+    // After the looper so loops don't capture the drums; before master so it sets the overall level.
+    if (p[kDrumsOn] > 0.5f) drums.process(stereo_.data(), n, int(p[kDrumStyle]), p[kTempo], p[kDrumLevel] / 10.0f * 0.6f);
+    else if (applied_[kDrumsOn] != p[kDrumsOn]) drums.reset();
     for (int i = 0; i < n; ++i) {
         float m = master_.next(masterT);
         float l = safetyLimit(stereo_[2 * i] * m);

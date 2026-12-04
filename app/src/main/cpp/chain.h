@@ -8,6 +8,7 @@
 
 #include "dsp.h"
 #include "tuner.h"
+#include "drums.h"
 #include <cmath>
 
 namespace nam { class DSP; }
@@ -28,6 +29,7 @@ enum Param {
     kLoopLevel,                           // 0..10
     kHumCut,                              // 0 off, 1 = 50 Hz, 2 = 60 Hz
     kDehiss,                              // 0..10
+    kDrumsOn, kDrumStyle, kTempo, kDrumLevel,  // style index, BPM, 0..10
     kParamCount
 };
 
@@ -86,6 +88,7 @@ private:
     std::vector<float> stereo_;
 public:
     Looper looper;
+    Drummer drums;
 private:
     Smoother inGain_, master_, ampVol_, revMix_;
     TunerRing tuner_;

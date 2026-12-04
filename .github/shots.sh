@@ -34,6 +34,8 @@ adb shell input tap 894 958; sleep 12; shot 6_preset_backing
 adb shell input swipe 540 1700 540 700 400; sleep 2; shot 6b_preset_backing_scrolled
 tab 2; sleep 3
 tap Styles;   shot 3b_presets_styles
+tap Stage; sleep 2; shot 7_stage
+adb shell input keyevent KEYCODE_BACK; sleep 1
 tab 3; shot 5_backing
 adb shell input tap 540 640; sleep 1
 adb shell input text "Wonderwall%sOasis"; sleep 1
@@ -42,5 +44,7 @@ shot 5b_backing_results
 adb shell input swipe 540 1700 540 700 400; sleep 2
 shot 5c_backing_scrolled
 tab 4; shot 4_settings
+tab 0; sleep 2; tap Video; sleep 6; shot 8_video
+adb shell input keyevent KEYCODE_BACK; sleep 1
 adb logcat -d | grep -iE "AmpForge|FATAL|AndroidRuntime" | tail -80 >> shots/log.txt
 exit 0

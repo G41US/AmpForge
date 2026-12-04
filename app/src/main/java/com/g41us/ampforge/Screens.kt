@@ -85,6 +85,7 @@ class Readings {
     var loopPos by mutableStateOf(0f)
     var loopLen by mutableStateOf(0f)
     var loopUndo by mutableStateOf(false)
+    var beat by mutableStateOf(0)
     var hz by mutableStateOf(0f)
     var level by mutableStateOf(0f)
     var inPeak by mutableStateOf(0f)
@@ -318,6 +319,10 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
         SectionHeader("Looper", looperHint(r.loopState))
         LooperCard(r)
 
+        // ---- Practice
+        SectionHeader("Practice")
+        DrumsCard(r.beat)
+
         // ---- Levels
         SectionHeader("Levels")
         Card {
@@ -419,6 +424,16 @@ fun StatusCard(r: Readings) {
                         },
                         color = C.secondary, fontSize = 13.sp,
                     )
+                }
+                // Video recording entry; the header has no room for a third button.
+                Row(
+                    Modifier.height(36.dp).clip(CircleShape).background(C.red.copy(alpha = 0.16f)).clickable { VideoTake.open = true }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.camera, null, tint = C.red, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Video", color = C.red, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -620,7 +635,13 @@ fun PresetsScreen(pad: PaddingValues) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
     ScreenColumn(pad) {
-        LargeTitle("Presets", Rig.presetName) { PillButton("Save", { naming = true; tab = 2 }, icon = Icons.plus) }
+        LargeTitle("Presets", Rig.presetName) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PillButton("Stage", { Stage.open = true }, tint = C.red, icon = Icons.stage)
+                Spacer(Modifier.width(8.dp))
+                PillButton("Save", { naming = true; tab = 2 }, icon = Icons.plus)
+            }
+        }
         Spacer(Modifier.height(12.dp))
         Segmented(listOf("Songs", "Styles", "Mine"), tab, { tab = it })
         if (tab == 0) {
@@ -937,7 +958,7 @@ private fun TakesSheet(onDismiss: () -> Unit) {
             else Column(Modifier.clip(RoundedCornerShape(14.dp)).background(C.card2)) {
                 items.forEachIndexed { i, f ->
                     val secs = (f.length() - 44) / (4 * 48000)
-                    ListRow(f.nameWithoutExtension.removePrefix("AmpForge "), "%d:%02d".format(secs / 60, secs % 60), divider = i < items.lastIndex,
+                    ListRow(f.nameWithoutExtension.removePrefix("AmpForge "), if (f.extension == "mp4") "Video" else "%d:%02d".format(secs / 60, secs % 60), divider = i < items.lastIndex,
                         onClick = { Takes.play(ctx, f) }, trailing = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconPill(Icons.share, "Share", C.blue) { Takes.share(ctx, f) }
@@ -1063,6 +1084,7 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
     }
     // No outer scroll here: the YouTube page scrolls itself, and nesting the two made it impossible to scroll.
     var editing by rememberSaveable { mutableStateOf(true) }
+    var speed by rememberSaveable { mutableStateOf(1f) }
     val search = {
         if (song.isNotBlank()) {
             val query = "${song.trim()} ${terms[part]}"
@@ -1138,6 +1160,18 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.restart, "Restart track", tint = C.orange, modifier = Modifier.size(20.dp)) }
             }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                PillButton("Chords", {
+                    if (Listen.chords) { Listen.chords = false; Listen.stopIfIdle() }
+                    else Listen.request(ctx) { ok -> Listen.chords = ok; if (!ok) playbackMessage = "Chords need the screen-recording prompt allowed." }
+                }, tint = C.orange, filled = Listen.chords)
+                listOf(0.5f, 0.75f, 0.9f, 1f).forEach { rate ->
+                    PillButton(if (rate == 1f) "100%" else "${(rate * 100).toInt()}%", { speed = rate; setYoutubeSpeed(webView, rate) },
+                        tint = C.blue, filled = speed == rate)
+                }
+            }
+            if (Listen.chords) ChordStrip()
             if (playbackMessage.isNotBlank()) {
                 LaunchedEffect(playbackMessage) { kotlinx.coroutines.delay(2500); playbackMessage = "" }
                 Text(playbackMessage, color = C.secondary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
