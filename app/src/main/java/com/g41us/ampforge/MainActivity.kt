@@ -97,14 +97,14 @@ object PermissionGate { var check: () -> Boolean = { true } }
 
 private data class Tab(val title: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
-private val TABS = listOf(Tab("Rig", Icons.rig), Tab("Practice", Icons.tuner), Tab("Backing", Icons.backing), Tab("Studio", Icons.camera),
+private val TABS = listOf(Tab("Rig", Icons.rig), Tab("Practice", Icons.tuner), Tab("Studio", Icons.camera),
     Tab("Presets", Icons.presets), Tab("Settings", Icons.settings))
 
 @Composable
 fun App(ensurePermission: () -> Boolean) {
     PermissionGate.check = ensurePermission
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(Backing.request) { if (Backing.request != null) tab = 2 }
+    LaunchedEffect(Backing.request) { if (Backing.request != null) Jam.open = true }
     val r = remember { Readings() }
     val buf = remember { FloatArray(6) }
     val loop = remember { FloatArray(4) }
@@ -134,9 +134,8 @@ fun App(ensurePermission: () -> Boolean) {
         when (tab) {
             0 -> RigScreen(pad, r)
             1 -> PracticeScreen(pad, r)
-            2 -> BackingTrackSearchScreen(pad)
-            3 -> StudioScreen(pad)
-            4 -> PresetsScreen(pad)
+            2 -> StudioScreen(pad)
+            3 -> PresetsScreen(pad)
             else -> SettingsScreen(pad, r)
         }
         // Solid strip behind the status bar so scrolled content never sits under the clock and icons.
@@ -159,6 +158,7 @@ fun App(ensurePermission: () -> Boolean) {
             }
             Spacer(Modifier.height(nav))
         }
+        if (Jam.open) JamScreen()
         if (Stage.open) StageScreen()
         if (VideoTake.open) VideoScreen()
         SavedTakeCard(Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight + nav + 10.dp).padding(horizontal = 12.dp))

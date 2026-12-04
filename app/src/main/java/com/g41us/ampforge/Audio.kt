@@ -233,6 +233,7 @@ object Takes {
     var seconds by mutableStateOf(0f)
     var last by mutableStateOf<java.io.File?>(null)
     private var file: java.io.File? = null
+    private var withBacking_ = false
 
     fun dir(context: Context) = java.io.File(context.filesDir, "recordings").apply { mkdirs() }
     fun list(context: Context) = dir(context).listFiles()?.sortedByDescending { it.lastModified() }.orEmpty()
@@ -251,7 +252,7 @@ object Takes {
         val name = "AmpForge " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date()) + ".wav"
         val f = java.io.File(dir(context), name)
         if (!Native.recStart(f.path, withBacking)) { Rig.message = "Couldn't start recording."; return false }
-        file = f; recording = true; last = null
+        file = f; recording = true; last = null; withBacking_ = withBacking; Listen.heard = false
         return true
     }
 
@@ -262,6 +263,7 @@ object Takes {
         Listen.stopIfIdle()
         val f = file ?: return
         if (secs < 0.5f) { f.delete(); Rig.message = "Recording too short."; return }
+        if (withBacking_ && !Listen.heard) Rig.message = "The backing came through silent, so only your guitar was recorded. Start the video playing, then record."
         last = f
     }
 
@@ -291,6 +293,8 @@ object Listen {
     var chords by mutableStateOf(false)
     var active by mutableStateOf(false)
         private set
+    /** Set once real (non-silent) backing audio arrives, so an empty capture can be reported. */
+    @Volatile var heard = false
     private var capture: BackingCapture? = null
     private var waiting: ((Boolean) -> Unit)? = null
 
@@ -340,7 +344,7 @@ class BackingCapture(private val projection: android.media.projection.MediaProje
     fun start() {
         projection.registerCallback(object : android.media.projection.MediaProjection.Callback() {}, Handler(Looper.getMainLooper()))
         val config = android.media.AudioPlaybackCaptureConfiguration.Builder(projection)
-            .addMatchingUid(android.os.Process.myUid())
+            // No UID filter: WebView can play from a helper process with its own UID, which a filter would miss.
             // The amp plays as USAGE_GAME, so leaving it out stops the guitar being recorded twice.
             .addMatchingUsage(android.media.AudioAttributes.USAGE_MEDIA)
             .addMatchingUsage(android.media.AudioAttributes.USAGE_UNKNOWN)
@@ -356,6 +360,7 @@ class BackingCapture(private val projection: android.media.projection.MediaProje
             while (running) {
                 val n = rec.read(buf, 0, buf.size, android.media.AudioRecord.READ_BLOCKING)
                 if (n > 0) {
+                    if (!Listen.heard) for (i in 0 until n) if (kotlin.math.abs(buf[i]) > 1e-4f) { Listen.heard = true; break }
                     Native.recPushBacking(buf, n / 2)
                     if (Listen.chords) Native.chordPush(buf, n / 2)
                 }

@@ -43,6 +43,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -693,12 +696,12 @@ fun PresetsScreen(pad: PaddingValues) {
                     list.groupBy { it.name }.forEach { (title, versions) ->
                         Text(title, color = C.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.fillMaxWidth().background(C.card2).padding(horizontal = 14.dp, vertical = 9.dp))
-                        versions.forEachIndexed { i, p -> PresetRow(p, i < versions.lastIndex, onBacking = { Backing.request = "${it.name} ${it.artist.orEmpty()}".trim() }) }
+                        versions.forEachIndexed { i, p -> PresetRow(p, i < versions.lastIndex, onBacking = { Rig.apply(it); Backing.request = "${it.name} ${it.artist.orEmpty()}".trim() }) }
                     }
                 } else {
                     // 300+ songs: draw them in pages so the tab opens instantly.
                     val visible = list.take(shown)
-                    visible.forEachIndexed { i, p -> PresetRow(p, i < visible.lastIndex, onBacking = { Backing.request = "${it.name} ${it.artist.orEmpty()}".trim() }) }
+                    visible.forEachIndexed { i, p -> PresetRow(p, i < visible.lastIndex, onBacking = { Rig.apply(it); Backing.request = "${it.name} ${it.artist.orEmpty()}".trim() }) }
                 }
             }
         }
@@ -993,6 +996,14 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
         }
     }
     var playbackMessage by remember { mutableStateOf("") }
+    DisposableEffect(webView) {
+        onDispose {
+            webView.loadUrl("about:blank")
+            webView.destroy()
+            Backing.loaded = false
+            if (Listen.chords) { Listen.chords = false; Listen.stopIfIdle() }
+        }
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(webView, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1035,7 +1046,6 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
     }
     Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp)) {
         if (editing || searchUrl == null) {
-            LargeTitle("Backing Tracks", "Search any song")
             Text(
                 "Enter a song and choose the part you want to play over. Results open below in YouTube's player.",
                 color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
@@ -1206,5 +1216,35 @@ private fun StudioTile(title: String, subtitle: String, tint: Color, modifier: M
             Text(title, color = C.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = C.secondary, fontSize = 12.sp, maxLines = 2)
         }
+    }
+}
+
+// ============================================================================ Play along
+
+/** Opened from a song's Backing button: the song's tone is loaded, the backing plays, and you can record both. */
+object Jam { var open by mutableStateOf(false) }
+
+@Composable
+fun JamScreen() {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    androidx.activity.compose.BackHandler { Jam.open = false }
+    Column(Modifier.fillMaxSize().background(C.bg).clickable(enabled = false) {}.windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(C.card2).clickable { Jam.open = false }, contentAlignment = Alignment.Center) {
+                Icon(Icons.close, "Close", tint = C.label, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Play along", color = C.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(Rig.presetName, color = C.orange, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (!Amp.on) { PowerButton(); Spacer(Modifier.width(8.dp)) }
+            Box(Modifier.size(44.dp).clip(CircleShape).background(C.card2).clickable {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); VideoTake.open = true
+            }, contentAlignment = Alignment.Center) { Icon(Icons.camera, "Record video", tint = C.label, modifier = Modifier.size(20.dp)) }
+            Spacer(Modifier.width(8.dp))
+            RecordButton()
+        }
+        Box(Modifier.weight(1f)) { BackingTrackSearchScreen(PaddingValues(0.dp)) }
     }
 }
