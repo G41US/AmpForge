@@ -57,12 +57,20 @@ class MainActivity : ComponentActivity() {
         pendingStart = false
     }
 
+    private val projectionConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        Takes.onConsent(this, result.resultCode, result.data)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         Rig.init(this)
         Amp.init(this)
         Footswitch.init(this)
+        Takes.askForBacking = {
+            val mpm = getSystemService(android.media.projection.MediaProjectionManager::class.java)
+            projectionConsent.launch(mpm.createScreenCaptureIntent())
+        }
         setContent { App(::ensurePermission) }
     }
 

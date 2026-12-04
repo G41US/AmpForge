@@ -25,7 +25,8 @@ object Native {
     fun describe(): String = if (loaded) nDescribe() else ""
 
     /** Records the final output (amp, effects, looper) to a WAV file. */
-    fun recStart(path: String) = loaded && nRecStart(path)
+    fun recStart(path: String, withBacking: Boolean) = loaded && nRecStart(path, withBacking)
+    fun recPushBacking(stereo: FloatArray, frames: Int) { if (loaded) nRecPushBacking(stereo, frames) }
     fun recStop(): Float = if (loaded) nRecStop() else 0f
     fun recSeconds(): Float = if (loaded) nRecSeconds() else 0f
 
@@ -48,7 +49,8 @@ object Native {
     @JvmStatic private external fun nLoadIr(path: String): String
     @JvmStatic private external fun nPoll(out: FloatArray, wantPitch: Boolean)
     @JvmStatic private external fun nDescribe(): String
-    @JvmStatic private external fun nRecStart(path: String): Boolean
+    @JvmStatic private external fun nRecStart(path: String, backing: Boolean): Boolean
+    @JvmStatic private external fun nRecPushBacking(stereo: FloatArray, frames: Int)
     @JvmStatic private external fun nRecStop(): Float
     @JvmStatic private external fun nRecSeconds(): Float
     @JvmStatic private external fun nLearnNoise()

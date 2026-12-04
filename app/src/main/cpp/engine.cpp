@@ -281,8 +281,15 @@ JNIEXPORT jfloat JNICALL Java_com_g41us_ampforge_Native_nLearnedNoise(JNIEnv*, j
     return engine().chain.learning() ? 1.0f : engine().chain.learnedDb();
 }
 
-JNIEXPORT jboolean JNICALL Java_com_g41us_ampforge_Native_nRecStart(JNIEnv* env, jclass, jstring path) {
-    return engine().recorder.start(str(env, path), int(engine().chain.sampleRate()));
+JNIEXPORT jboolean JNICALL Java_com_g41us_ampforge_Native_nRecStart(JNIEnv* env, jclass, jstring path, jboolean backing) {
+    Engine& e = engine();
+    const int delay = int(e.latencyMs() * e.chain.sampleRate() / 1000.0f);
+    return e.recorder.start(str(env, path), int(e.chain.sampleRate()), backing, delay);
+}
+JNIEXPORT void JNICALL Java_com_g41us_ampforge_Native_nRecPushBacking(JNIEnv* env, jclass, jfloatArray data, jint frames) {
+    jfloat* p = env->GetFloatArrayElements(data, nullptr);
+    engine().recorder.pushBacking(p, frames);
+    env->ReleaseFloatArrayElements(data, p, JNI_ABORT);
 }
 JNIEXPORT jfloat JNICALL Java_com_g41us_ampforge_Native_nRecStop(JNIEnv*, jclass) { return engine().recorder.stop(); }
 JNIEXPORT jfloat JNICALL Java_com_g41us_ampforge_Native_nRecSeconds(JNIEnv*, jclass) { return engine().recorder.seconds(); }

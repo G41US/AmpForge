@@ -596,7 +596,11 @@ fun TunerScreen(pad: PaddingValues, r: Readings) {
 object Tuner { var mute by mutableStateOf(true) }
 
 /** Song handed from a preset to the Backing tab. */
-object Backing { var request by mutableStateOf<String?>(null) }
+object Backing {
+    var request by mutableStateOf<String?>(null)
+    /** True once a YouTube page has been opened, so recordings should include it. */
+    var loaded = false
+}
 
 // ============================================================================ Presets
 
@@ -1149,6 +1153,7 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
                     if (url != null && view.tag != url) {
                         view.tag = url
                         view.loadUrl(url)
+                        Backing.loaded = true
                     }
                 },
             )

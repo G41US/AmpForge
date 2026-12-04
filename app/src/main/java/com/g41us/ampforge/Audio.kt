@@ -152,6 +152,11 @@ object Amp {
 
 /** Keeps the amp running with the screen off; Android silences background microphones otherwise. */
 class AmpService : Service() {
+    companion object {
+        const val EXTRA_PROJECTION = "projection"
+        const val EXTRA_CODE = "code"
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -166,12 +171,18 @@ class AmpService : Service() {
             .setContentIntent(open)
             .setOngoing(true)
             .build()
+        val consent = intent?.getParcelableExtra<Intent>(EXTRA_PROJECTION)
         try {
-            if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            else startForeground(1, n)
+            val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                (if (consent != null) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION else 0)
+            if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, type) else startForeground(1, n)
         } catch (_: Exception) {
-            stopSelf()
+            if (consent == null) stopSelf()
+            Takes.backingFailed()
+            return START_NOT_STICKY
         }
+        // Android requires the projection to be fetched only after the service is a media-projection foreground service.
+        if (consent != null) Takes.beginWithBacking(this, intent.getIntExtra(EXTRA_CODE, 0), consent)
         return START_NOT_STICKY
     }
 
@@ -221,16 +232,46 @@ object Takes {
 
     fun toggle(context: Context) = if (recording) stop() else start(context)
 
+    /** Set by MainActivity: shows Android's screen-recording prompt, needed to capture the backing track. */
+    var askForBacking: (() -> Unit)? = null
+    private var capture: BackingCapture? = null
+
     private fun start(context: Context) {
         if (!Amp.on) { Rig.message = "Turn the amp on first."; return }
+        if (Backing.loaded && askForBacking != null) askForBacking?.invoke() else begin(context, false)
+    }
+
+    /** Consent result from the prompt; null code means the user said no, so record the guitar alone. */
+    fun onConsent(context: Context, code: Int, data: Intent?) {
+        if (data == null || code != android.app.Activity.RESULT_OK) { Rig.message = "Recording your guitar only."; begin(context, false); return }
+        ContextCompat.startForegroundService(context, Intent(context, AmpService::class.java)
+            .putExtra(AmpService.EXTRA_CODE, code).putExtra(AmpService.EXTRA_PROJECTION, data))
+    }
+
+    fun beginWithBacking(service: Service, code: Int, data: Intent) {
+        if (!begin(service, true)) return
+        try {
+            val mpm = service.getSystemService(android.media.projection.MediaProjectionManager::class.java)
+            val projection = mpm.getMediaProjection(code, data) ?: return backingFailed()
+            capture = BackingCapture(projection).also { it.start() }
+        } catch (_: Exception) {
+            backingFailed()
+        }
+    }
+
+    fun backingFailed() { Rig.message = "Couldn't capture the backing track; recording your guitar only." }
+
+    private fun begin(context: Context, withBacking: Boolean): Boolean {
         val name = "AmpForge " + java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date()) + ".wav"
         val f = java.io.File(dir(context), name)
-        if (!Native.recStart(f.path)) { Rig.message = "Couldn't start recording."; return }
+        if (!Native.recStart(f.path, withBacking)) { Rig.message = "Couldn't start recording."; return false }
         file = f; recording = true; last = null
+        return true
     }
 
     fun stop() {
         if (!recording) return
+        capture?.stop(); capture = null
         val secs = Native.recStop()
         recording = false; seconds = 0f
         val f = file ?: return
@@ -249,5 +290,42 @@ object Takes {
         val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.updates", f)
         val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "audio/wav").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         try { context.startActivity(view) } catch (_: Exception) { share(context, f) }
+    }
+}
+
+/** Captures this app's own media playback (the YouTube backing in the WebView), not the amp itself. */
+class BackingCapture(private val projection: android.media.projection.MediaProjection) {
+    @Volatile private var running = false
+    private var thread: Thread? = null
+
+    @android.annotation.SuppressLint("MissingPermission")  // RECORD_AUDIO is granted before the amp can turn on
+    fun start() {
+        projection.registerCallback(object : android.media.projection.MediaProjection.Callback() {}, Handler(Looper.getMainLooper()))
+        val config = android.media.AudioPlaybackCaptureConfiguration.Builder(projection)
+            .addMatchingUid(android.os.Process.myUid())
+            // The amp plays as USAGE_GAME, so leaving it out stops the guitar being recorded twice.
+            .addMatchingUsage(android.media.AudioAttributes.USAGE_MEDIA)
+            .addMatchingUsage(android.media.AudioAttributes.USAGE_UNKNOWN)
+            .build()
+        val format = android.media.AudioFormat.Builder()
+            .setEncoding(android.media.AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(48000)
+            .setChannelMask(android.media.AudioFormat.CHANNEL_IN_STEREO).build()
+        val rec = android.media.AudioRecord.Builder().setAudioFormat(format).setAudioPlaybackCaptureConfig(config).build()
+        running = true
+        thread = Thread {
+            val buf = FloatArray(960 * 2)
+            rec.startRecording()
+            while (running) {
+                val n = rec.read(buf, 0, buf.size, android.media.AudioRecord.READ_BLOCKING)
+                if (n > 0) Native.recPushBacking(buf, n / 2)
+            }
+            rec.stop(); rec.release()
+        }.apply { priority = Thread.MAX_PRIORITY; start() }
+    }
+
+    fun stop() {
+        running = false
+        thread?.join(500)
+        projection.stop()
     }
 }
