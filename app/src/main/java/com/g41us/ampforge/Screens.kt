@@ -657,6 +657,22 @@ fun TunerBody(r: Readings) {
 object Tuner { var mute by mutableStateOf(true) }
 
 /** Song handed from a preset to the Backing tab. */
+/** Presets search and tab, kept while the app is open. */
+object PresetSearch {
+    var query by mutableStateOf("")
+    var results by mutableStateOf<List<MusicRecording>>(emptyList())
+    var toneEntries by mutableStateOf<List<OnlineToneEntry>>(emptyList())
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var libraryError by mutableStateOf<String?>(null)
+    var searched by mutableStateOf(false)
+    var generatingId by mutableStateOf<String?>(null)
+    var tab by mutableIntStateOf(0)
+    var shown = 30
+    /** Tones built from online results aren't in any list, so the "Playing now" card remembers them here. */
+    var extra by mutableStateOf<List<Preset>>(emptyList())
+}
+
 object Backing {
     var request by mutableStateOf<String?>(null)
     /** True once a YouTube page has been opened, so recordings should include it. */
@@ -669,16 +685,17 @@ object Backing {
 fun PresetsScreen(pad: PaddingValues) {
     val context = LocalContext.current
     var naming by remember { mutableStateOf(false) }
-    var songQuery by rememberSaveable { mutableStateOf("") }
-    var onlineResults by remember { mutableStateOf<List<MusicRecording>>(emptyList()) }
-    var onlineToneEntries by remember { mutableStateOf<List<OnlineToneEntry>>(emptyList()) }
-    var onlineLoading by remember { mutableStateOf(false) }
-    var onlineError by remember { mutableStateOf<String?>(null) }
-    var libraryError by remember { mutableStateOf<String?>(null) }
-    var onlineSearched by rememberSaveable { mutableStateOf(false) }
-    var generatingId by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    // Kept outside the screen so a search survives leaving the tab.
+    var songQuery by PresetSearch::query
+    var onlineResults by PresetSearch::results
+    var onlineToneEntries by PresetSearch::toneEntries
+    var onlineLoading by PresetSearch::loading
+    var onlineError by PresetSearch::error
+    var libraryError by PresetSearch::libraryError
+    var onlineSearched by PresetSearch::searched
+    var generatingId by PresetSearch::generatingId
+    val scope = Rig.scope
+    var tab by PresetSearch::tab
 
     ScreenColumn(pad) {
         LargeTitle("Presets", Rig.presetName) {
@@ -688,6 +705,25 @@ fun PresetsScreen(pad: PaddingValues) {
                 HeaderIcon(Icons.share, "Share this tone") { ToneShare.share(context, Rig.presetName, Rig.values.toList()) }
                 Spacer(Modifier.width(8.dp))
                 HeaderIcon(Icons.plus, "Save as preset") { naming = true; tab = 2 }
+            }
+        }
+        val current = remember(Rig.presetName, Rig.userPresets.size) {
+            (Rig.userPresets + Rig.builtInPresets + PresetSearch.extra).firstOrNull { it.name == Rig.presetName }
+        }
+        if (current != null) {
+            Spacer(Modifier.height(12.dp))
+            Card {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    MiniAmp(AMPS[current.values[P.AMP_MODEL].toInt().coerceIn(0, 4)], Modifier.size(44.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Playing now", color = C.secondary, fontSize = 12.sp)
+                        Text(current.name, color = C.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        current.artist?.let { Text(it, color = C.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    PillButton("Backing", { Backing.request = "${current.name} ${current.artist.orEmpty()}".trim() }, tint = C.orange, filled = true, icon = Icons.backing)
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -755,7 +791,8 @@ fun PresetsScreen(pad: PaddingValues) {
             }
         }
         val allList = when (tab) { 0 -> Rig.songPresets; 1 -> Rig.stylePresets; else -> Rig.userPresets }
-        var shown by remember(tab) { mutableIntStateOf(30) }
+        var shown by remember(tab) { mutableIntStateOf(if (tab == PresetSearch.tab) PresetSearch.shown else 30) }
+        LaunchedEffect(shown) { PresetSearch.shown = shown }
         val list = if (tab == 0 && songQuery.isNotBlank()) {
             val terms = songQuery.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
             Rig.songPresets.filter { p ->
@@ -822,12 +859,12 @@ fun PresetsScreen(pad: PaddingValues) {
                         val play: () -> Unit = {
                             when {
                                 localTone != null -> { Rig.apply(localTone); Backing.request = "${recording.title} ${recording.artist}" }
-                                onlineTone != null -> { Rig.apply(onlineTonePreset(onlineTone)); Backing.request = "${recording.title} ${recording.artist}" }
+                                onlineTone != null -> { onlineTonePreset(onlineTone).let { PresetSearch.extra = listOf(it); Rig.apply(it) }; Backing.request = "${recording.title} ${recording.artist}" }
                                 generatingId == null -> {
                                     generatingId = recording.id
                                     scope.launch {
                                         val genres = try { fetchMusicBrainzArtistGenres(recording.artistId) } catch (_: Exception) { emptyList() }
-                                        Rig.apply(generateClosestTone(recording, genres))
+                                        generateClosestTone(recording, genres).let { PresetSearch.extra = listOf(it); Rig.apply(it) }
                                         generatingId = null
                                         Backing.request = "${recording.title} ${recording.artist}"
                                     }
@@ -876,10 +913,8 @@ private fun PresetRow(p: Preset, divider: Boolean, onBacking: (Preset) -> Unit) 
                 Text(p.name, color = if (current) C.orange else C.label, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(listOfNotNull(p.artist, presetSummary(p)).joinToString(" · "), color = C.secondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (p.category == "Songs") {
-                Spacer(Modifier.width(6.dp))
-                PillButton("Backing", { onBacking(p) }, tint = C.orange)
-            }
+            Spacer(Modifier.width(6.dp))
+            PillButton("Backing", { onBacking(p) }, tint = C.orange)
             if (current) Icon(Icons.check, null, tint = C.orange, modifier = Modifier.size(20.dp))
             if (!p.builtIn) {
                 val ctx = LocalContext.current
