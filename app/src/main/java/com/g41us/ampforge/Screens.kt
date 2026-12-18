@@ -732,7 +732,7 @@ fun PresetsScreen(pad: PaddingValues) {
                                 try { onlineToneEntries = fetchOnlineToneLibrary() }
                                 catch (e: Exception) { libraryError = "Online tone library is unavailable right now." }
                             } catch (e: Exception) {
-                                onlineError = e.message ?: "Online search failed. Check your connection and try again."
+                                onlineError = "Couldn't reach the song search. Check your connection and try again."
                             } finally { onlineLoading = false }
                         }
                     }
@@ -1242,7 +1242,7 @@ fun StudioScreen(pad: PaddingValues) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StudioTile(
                 if (Takes.recording) "Stop" else "Record audio",
-                if (Takes.recording) "%d:%02d".format(Takes.seconds.toInt() / 60, Takes.seconds.toInt() % 60) else "WAV · amp, pedals and backing",
+                if (Takes.recording) "%d:%02d".format(Takes.seconds.toInt() / 60, Takes.seconds.toInt() % 60) else "Amp, pedals and backing track",
                 C.red, Modifier.weight(1f),
             ) { Takes.toggle(ctx) }
             StudioTile("Record video", "MP4 · camera with your amp sound", C.orange, Modifier.weight(1f)) { VideoTake.open = true }
