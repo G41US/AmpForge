@@ -37,9 +37,11 @@ suspend fun searchMusicBrainz(query: String): List<MusicRecording> = withContext
     require(clean.isNotEmpty()) { "Enter a song title first." }
 
     val luceneText = clean.replace("\\", "\\\\").replace("\"", "\\\"")
-    val queryValue = "recording:\"$luceneText\""
+    // Exact title first, but also match "title + artist" typed together (e.g. "what once was hers").
+    val words = luceneText.replace(Regex("[^\\p{L}\\p{N}\\s]"), " ").trim().split(Regex("\\s+")).filter { it.isNotBlank() }.joinToString(" ")
+    val queryValue = if (words.contains(' ')) "recording:\"$luceneText\"^3 OR (recording:($words) AND artist:($words))" else "recording:\"$luceneText\""
     val encoded = URLEncoder.encode(queryValue, "UTF-8")
-    val requestUrl = "https://musicbrainz.org/ws/2/recording/?query=$encoded&fmt=json&limit=20"
+    val requestUrl = "https://musicbrainz.org/ws/2/recording/?query=$encoded&fmt=json&limit=50"
     var attempt = 0
     var lastTemporaryCode = 0
 
@@ -57,12 +59,12 @@ suspend fun searchMusicBrainz(query: String): List<MusicRecording> = withContext
             connection.connectTimeout = 12000
             connection.readTimeout = 12000
             connection.setRequestProperty("Accept", "application/json")
-            connection.setRequestProperty("User-Agent", "AmpForge/1.5.2 (https://github.com/G41US/AmpForge)")
+            connection.setRequestProperty("User-Agent", "AmpForge/1.11 ( https://github.com/G41US/AmpForge )")
             val code = connection.responseCode
             if (code in 200..299) {
                 val body = connection.inputStream.bufferedReader().use { it.readText() }
                 val recordings = JSONObject(body).optJSONArray("recordings") ?: JSONArray()
-                return@withContext buildList {
+                return@withContext rankRecordings(clean, buildList {
                     for (i in 0 until recordings.length()) {
                         val item = recordings.optJSONObject(i) ?: continue
                         val credits = item.optJSONArray("artist-credit") ?: JSONArray()
@@ -85,7 +87,7 @@ suspend fun searchMusicBrainz(query: String): List<MusicRecording> = withContext
                             artistId = artistId,
                         ))
                     }
-                }
+                })
             }
 
             if (code == 429 || code in 500..599) {
@@ -110,6 +112,22 @@ suspend fun searchMusicBrainz(query: String): List<MusicRecording> = withContext
         else -> "Music search is temporarily unavailable (HTTP $lastTemporaryCode). Please try again in a moment."
     }
     throw java.io.IOException(serviceMessage)
+}
+
+/**
+ * Originals before covers: songs whose artist you typed come first, then exact titles,
+ * oldest release first. One row per song + artist.
+ */
+fun rankRecordings(query: String, list: List<MusicRecording>): List<MusicRecording> {
+    fun norm(x: String) = x.lowercase().filter { it.isLetterOrDigit() }
+    val q = norm(query)
+    return list.distinctBy { norm(it.title) + "|" + norm(it.artist) }
+        .sortedWith(compareBy<MusicRecording>(
+            { if (norm(it.artist).length >= 4 && q.contains(norm(it.artist))) 0 else 1 },
+            { val t = norm(it.title); if (t == q || q.startsWith(t)) 0 else 1 },
+            { it.firstReleaseDate ?: "9999" },
+        ))
+        .take(25)
 }
 
 data class OnlineToneEntry(
