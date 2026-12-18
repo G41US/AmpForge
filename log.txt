@@ -1,0 +1,83 @@
+apk: app/build/intermediates/apk/debug/app-debug.apk
+Performing Streamed Install
+Success
+12-18 16:40:39.556   523   816 I AppsFilter: interaction: PackageSetting{599f193 com.g41us.ampforge/10192} -> PackageSetting{a461adb com.android.phone.auto_generated_rro_product__/10061} BLOCKED
+12-18 16:40:39.556   523   816 I AppsFilter: interaction: PackageSetting{599f193 com.g41us.ampforge/10192} -> PackageSetting{c6a5978 android.auto_generated_rro_product__/10069} BLOCKED
+12-18 16:40:39.556   523   816 I AppsFilter: interaction: PackageSetting{599f193 com.g41us.ampforge/10192} -> PackageSetting{b5ad851 com.android.internal.systemui.navbar.gestural_narrow_back/10052} BLOCKED
+12-18 16:40:39.556   523   816 I AppsFilter: interaction: PackageSetting{599f193 com.g41us.ampforge/10192} -> PackageSetting{33cf8b6 com.google.android.inputmethod.latin/10144} BLOCKED
+12-18 16:40:39.556   523   816 I AppsFilter: interaction: PackageSetting{599f193 com.g41us.ampforge/10192} -> PackageSetting{78189b7 android.auto_generated_rro_vendor__/10075} BLOCKED
+12-18 16:40:39.556   523   816 I AppsFilter: interaction: PackageSetting{599f193 com.g41us.ampforge/10192} -> PackageSetting{4a79524 com.google.android.apps.restore/10120} BLOCKED
+12-18 16:40:39.580  4832  4832 W .g41us.ampforge: Accessing hidden method Landroid/os/Trace;->isTagEnabled(J)Z (unsupported, reflection, allowed)
+12-18 16:40:39.580  4832  4832 W .g41us.ampforge: Accessing hidden method Landroid/os/Trace;->traceBegin(JLjava/lang/String;)V (unsupported, reflection, allowed)
+12-18 16:40:39.580  4832  4832 W .g41us.ampforge: Accessing hidden method Landroid/os/Trace;->traceEnd(J)V (unsupported, reflection, allowed)
+12-18 16:40:39.580  4832  4832 W .g41us.ampforge: Accessing hidden method Landroid/os/Trace;->asyncTraceBegin(JLjava/lang/String;I)V (unsupported, reflection, allowed)
+12-18 16:40:39.580  4832  4832 W .g41us.ampforge: Accessing hidden method Landroid/os/Trace;->asyncTraceEnd(JLjava/lang/String;I)V (unsupported, reflection, allowed)
+12-18 16:40:39.590  4832  6457 I cr_VariationsUtils: Failed reading seed file "/data/user/0/com.g41us.ampforge/app_webview/variations_seed_new"
+12-18 16:40:39.590  4832  6457 I cr_VariationsUtils: Failed reading seed file "/data/user/0/com.g41us.ampforge/app_webview/variations_seed"
+12-18 16:40:39.650   523   551 I ActivityManager: Start proc 6461:com.google.android.webview:sandboxed_process0:org.chromium.content.app.SandboxedProcessService0:0/u0ai9000 for  {com.g41us.ampforge/org.chromium.content.app.SandboxedProcessService0:0}
+12-18 16:40:39.726   523  2132 D ConnectivityService: requestNetwork for uid/pid:10192/4832 activeRequest: null callbackRequest: 144 [NetworkRequest [ REQUEST id=145, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.g41us.ampforge UnderlyingNetworks: Null] ]] callback flags: 0 order: 2147483647
+12-18 16:40:39.729   523   756 D WifiNetworkFactory: got request NetworkRequest [ REQUEST id=145, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.g41us.ampforge UnderlyingNetworks: Null] ]
+12-18 16:40:39.729   523   756 D UntrustedWifiNetworkFactory: got request NetworkRequest [ REQUEST id=145, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.g41us.ampforge UnderlyingNetworks: Null] ]
+12-18 16:40:39.729   523   756 D OemPaidWifiNetworkFactory: got request NetworkRequest [ REQUEST id=145, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.g41us.ampforge UnderlyingNetworks: Null] ]
+12-18 16:40:39.729   523   756 D MultiInternetWifiNetworkFactory: got request NetworkRequest [ REQUEST id=145, [ Capabilities: INTERNET&NOT_RESTRICTED&TRUSTED&NOT_VCN_MANAGED Uid: 10192 RequestorUid: 10192 RequestorPkg: com.g41us.ampforge UnderlyingNetworks: Null] ]
+12-18 16:40:50.741   523   537 W ProcessStats: Tracking association SourceState{f36fe0e com.g41us.ampforge/10192 BTop #11691} whose proc state 2 is better than process ProcessState{308dfef com.google.android.gms.persistent/10131 pkg=com.google.android.gms} proc state 4 (276 skipped)
+12-18 16:40:53.934  6589  6589 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 16:40:53.937  6589  6589 I AndroidRuntime: Using default boot image
+12-18 16:40:53.937  6589  6589 I AndroidRuntime: Leaving lock profiling enabled
+12-18 16:40:54.045  6589  6589 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-18 16:40:55.113  6589  6589 D AndroidRuntime: Shutting down VM
+12-18 16:40:56.146   523  2132 I ImeTracker: com.g41us.ampforge:4761a3cd: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-18 16:40:56.146   523  2132 I ImeTracker: com.g41us.ampforge:4761a3cd: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-18 16:40:56.181  1569  1569 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.g41us.ampforge fieldId=0 fieldName=null extras=null}, false)
+12-18 16:40:59.475   523  2244 I ImeTracker: com.g41us.ampforge:8e3c6fc8: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-18 16:40:59.477   523  2244 I ImeTracker: com.g41us.ampforge:8e3c6fc8: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-18 16:40:59.480  1569  1569 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.g41us.ampforge fieldId=0 fieldName=null extras=null}, false)
+12-18 16:41:00.412  4832  4832 W .g41us.ampforge: Accessing hidden method Landroid/view/MotionEvent;->getEventTimeNano()J (unsupported, reflection, allowed)
+12-18 16:41:04.386  4832  4832 W cr_AwContents: 	at com.g41us.ampforge.ScreensKt$BackingTrackSearchScreen$lambda$13$0$$inlined$onDispose$1.dispose(Effects.kt:70)
+12-18 16:41:04.467   523  2244 W ProcessStats: Tracking association SourceState{f36fe0e com.g41us.ampforge/10192 BTop #11718} whose proc state 2 is better than process ProcessState{308dfef com.google.android.gms.persistent/10131 pkg=com.google.android.gms} proc state 4 (104 skipped)
+12-18 16:41:11.450  6696  6696 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 16:41:11.452  6696  6696 I AndroidRuntime: Using default boot image
+12-18 16:41:11.452  6696  6696 I AndroidRuntime: Leaving lock profiling enabled
+12-18 16:41:11.520  6696  6696 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-18 16:41:12.581  6696  6696 D AndroidRuntime: Shutting down VM
+12-18 16:41:16.462   523   903 I AppsFilter: interaction: PackageSetting{599f193 com.g41us.ampforge/10192} -> PackageSetting{33cf8b6 com.google.android.inputmethod.latin/10144} BLOCKED
+12-18 16:41:16.483  4832  4832 I ImeTracker: com.g41us.ampforge:832006d1: onRequestShow at ORIGIN_CLIENT_SHOW_SOFT_INPUT reason SHOW_SOFT_INPUT_BY_INSETS_API
+12-18 16:41:16.492  1569  1569 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x8001(Normal) imeOptions=0x2000006 privateImeOptions=null actionName=DONE actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=null label=null packageName=com.g41us.ampforge fieldId=-1 fieldName=null extras=Bundle[mParcelledData.dataSize=404]}, false)
+12-18 16:41:16.493  1569  1569 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x8001(Normal) imeOptions=0x2000006 privateImeOptions=null actionName=DONE actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=null label=null packageName=com.g41us.ampforge fieldId=-1 fieldName=null extras=Bundle[mParcelledData.dataSize=404]}, true)
+12-18 16:41:16.494  1569  1569 I GoogleInputMethodService: GoogleInputMethodService.onStartInputView():1995 onStartInputView(EditorInfo{inputType=0x8001(Normal) imeOptions=0x2000006 privateImeOptions=null actionName=DONE actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=null label=null packageName=com.g41us.ampforge fieldId=-1 fieldName=null extras=Bundle[{android.support.text.emoji.emojiCompat_metadataVersion=9, androidx.core.view.inputmethod.EditorInfoCompat.STYLUS_HANDWRITING_ENABLED=true, android.support.text.emoji.emojiCompat_replaceAll=false}]}, false)
+12-18 16:41:16.509   523  1852 D ContentCapturePerUserService: Notified activity assist data for activity: Token{fdd16bd ActivityRecord{b72bc26 u0 com.g41us.ampforge/.MainActivity t8}} without a session Id
+12-18 16:41:16.512  4832  4832 I ImeTracker: com.g41us.ampforge:5fe20ec0: onRequestShow at ORIGIN_CLIENT_SHOW_SOFT_INPUT reason SHOW_SOFT_INPUT
+12-18 16:41:16.596  1569  1569 I AndroidIME: AbstractIme.onActivate():86 LatinIme.onActivate() : EditorInfo = inputType=0x8001(Normal) imeOptions=0x2000006 privateImeOptions=null actionName=DONE actionLabel=null actionId=0 initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0 hintText=null label=null packageName=com.g41us.ampforge fieldId=-1 fieldName=null extras=Bundle[{android.support.text.emoji.emojiCompat_metadataVersion=9, androidx.core.view.inputmethod.EditorInfoCompat.STYLUS_HANDWRITING_ENABLED=true, android.support.text.emoji.emojiCompat_replaceAll=false}], IncognitoMode = false, DeviceLocked = false
+12-18 16:41:16.622   523  1419 D CoreBackPreview: Window{88e4d2b u0 com.g41us.ampforge/com.g41us.ampforge.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@6f4f30d, mPriority=0, mIsAnimationCallback=false}
+12-18 16:41:16.646   523  1419 I ImeTracker: com.g41us.ampforge:832006d1: onFailed at PHASE_WM_SHOW_IME_RUNNER
+12-18 16:41:16.798  4832  4839 W .g41us.ampforge: Cleared Reference was only reachable from finalizer (only reported once)
+12-18 16:41:17.559  4832  4832 I ImeTracker: com.g41us.ampforge:5fe20ec0: onShown
+12-18 16:41:21.207  6788  6788 D AndroidRuntime: >>>>>> START com.android.internal.os.RuntimeInit uid 2000 <<<<<<
+12-18 16:41:21.210  6788  6788 I AndroidRuntime: Using default boot image
+12-18 16:41:21.210  6788  6788 I AndroidRuntime: Leaving lock profiling enabled
+12-18 16:41:21.287  6788  6788 D AndroidRuntime: Calling main entry com.android.commands.uiautomator.Launcher
+12-18 16:41:22.336  6788  6788 D AndroidRuntime: Shutting down VM
+12-18 16:41:28.780  4832  4832 E FrameTracker: force finish cuj, time out: J<IME_INSETS_ANIMATION::0@1@com.g41us.ampforge>
+12-18 16:41:36.144   523  2333 I ImeTracker: com.g41us.ampforge:81e9b176: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_SOFT_INPUT_BY_BACK_KEY
+12-18 16:41:36.220   523  2331 D CoreBackPreview: Window{88e4d2b u0 com.g41us.ampforge/com.g41us.ampforge.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@6a34bf0, mPriority=0, mIsAnimationCallback=false}
+12-18 16:41:36.227  4832  4832 I ImeTracker: com.g41us.ampforge:5f90945f: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT_BY_INSETS_API
+12-18 16:41:36.231   523  2331 I ImeTracker: com.g41us.ampforge:5f90945f: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-18 16:41:36.231  4832  4832 I ImeTracker: com.g41us.ampforge:81e9b176: onHidden
+12-18 16:41:36.431  4832  4832 I ImeTracker: com.g41us.ampforge:2523f3c7: onRequestHide at ORIGIN_CLIENT_HIDE_SOFT_INPUT reason HIDE_SOFT_INPUT_BY_INSETS_API
+12-18 16:41:36.431  4832  4832 I ImeTracker: com.g41us.ampforge:2523f3c7: onCancelled at PHASE_CLIENT_APPLY_ANIMATION
+12-18 16:41:36.440  1569  1569 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.g41us.ampforge fieldId=0 fieldName=null extras=null}, true)
+12-18 16:41:44.591  1569  1569 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.g41us.ampforge fieldId=0 fieldName=null extras=null}, true)
+12-18 16:41:44.613   523  2050 D CoreBackPreview: Window{88e4d2b u0 com.g41us.ampforge/com.g41us.ampforge.MainActivity}: Setting back callback null
+12-18 16:41:44.616   523  2331 W InputManager-JNI: Input channel object '88e4d2b com.g41us.ampforge/com.g41us.ampforge.MainActivity (client)' was disposed without first being removed with the input manager!
+12-18 16:41:44.648  1569  1569 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.g41us.ampforge fieldId=0 fieldName=null extras=null}, true)
+12-18 16:41:44.931  1569  1569 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.g41us.ampforge fieldId=0 fieldName=null extras=null}, true)
+12-18 16:41:44.945   523  2326 D CoreBackPreview: Window{8bd3760 u0 com.g41us.ampforge/com.g41us.ampforge.MainActivity}: Setting back callback OnBackInvokedCallbackInfo{mCallback=android.window.IOnBackInvokedCallback$Stub$Proxy@5425b42, mPriority=0, mIsAnimationCallback=false}
+12-18 16:41:45.097   523  2050 I WindowManager: finishDrawing of relaunch: Window{8bd3760 u0 com.g41us.ampforge/com.g41us.ampforge.MainActivity} 507ms
+12-18 16:41:45.596   523  2331 I ImeTracker: com.g41us.ampforge:8fd00d70: onRequestHide at ORIGIN_SERVER_HIDE_INPUT reason HIDE_UNSPECIFIED_WINDOW
+12-18 16:41:45.596   523  2331 I ImeTracker: com.g41us.ampforge:8fd00d70: onCancelled at PHASE_SERVER_SHOULD_HIDE
+12-18 16:41:45.597  1569  1569 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.g41us.ampforge fieldId=0 fieldName=null extras=null}, false)
+12-18 16:41:46.533  4832  4832 E FrameTracker: force finish cuj, time out: J<IME_INSETS_ANIMATION::1@1@com.g41us.ampforge>
+12-18 16:41:57.126  1569  1569 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.g41us.ampforge fieldId=0 fieldName=null extras=null}, true)
+12-18 16:41:57.136   523  2050 D CoreBackPreview: Window{8bd3760 u0 com.g41us.ampforge/com.g41us.ampforge.MainActivity}: Setting back callback null
+12-18 16:41:57.170   523  2331 W InputManager-JNI: Input channel object '8bd3760 com.g41us.ampforge/com.g41us.ampforge.MainActivity (client)' was disposed without first being removed with the input manager!
+12-18 16:41:57.237  1569  1569 I GoogleInputMethodService: GoogleInputMethodService.onStartInput():1877 onStartInput(EditorInfo{inputType=0x0(NULL) imeOptions=0x0 privateImeOptions=null actionName=UNSPECIFIED actionLabel=null actionId=0 initialSelStart=-1 initialSelEnd=-1 initialCapsMode=0x0 hintText=null label=null packageName=com.g41us.ampforge fieldId=0 fieldName=null extras=null}, true)
