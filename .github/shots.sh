@@ -59,7 +59,7 @@ adb shell input swipe 540 1700 540 700 400; sleep 2; shot 6b_play_along_scrolled
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 1
 tab 3; sleep 3
-adb shell input tap 540 544; sleep 1
+tap Songs; sleep 1; adb shell input tap 540 744; sleep 1
 adb shell input text "Halo%sBeyonce"; sleep 1
 tap "Search online"; sleep 8; shot 11_online_results
 adb shell input swipe 540 1700 540 900 400; sleep 2; shot 11b_online_results_scrolled
