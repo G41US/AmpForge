@@ -764,6 +764,12 @@ fun PresetsScreen(pad: PaddingValues) {
                                     }, tint = C.orange, filled = true)
                                 }
                             }
+                            Spacer(Modifier.height(8.dp))
+                            // Same Play-along flow as the song presets: load the best tone we have, then open the backing.
+                            PillButton("Backing", {
+                                localTone?.let { Rig.apply(it) } ?: onlineTone?.let { Rig.apply(onlineTonePreset(it)) }
+                                Backing.request = "${recording.title} ${recording.artist}"
+                            }, tint = C.orange, icon = Icons.backing)
                         }
                         Spacer(Modifier.height(8.dp))
                         PillButton("Search guitar presets online", {
