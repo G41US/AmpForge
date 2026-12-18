@@ -302,6 +302,13 @@ JNIEXPORT void JNICALL Java_com_g41us_ampforge_Native_nChordPush(JNIEnv* env, jc
     env->ReleaseFloatArrayElements(data, p, JNI_ABORT);
 }
 JNIEXPORT jint JNICALL Java_com_g41us_ampforge_Native_nChord(JNIEnv*, jclass) { return engine().chords.detect(); }
+// Fills [bass, lowMid, mid, treble, presence (dB), flatness]; returns false on silence.
+JNIEXPORT jboolean JNICALL Java_com_g41us_ampforge_Native_nToneProfile(JNIEnv* env, jclass, jfloatArray out) {
+    float v[6];
+    if (!engine().chords.profile(v, v[5])) return false;
+    env->SetFloatArrayRegion(out, 0, 6, v);
+    return true;
+}
 JNIEXPORT jint JNICALL Java_com_g41us_ampforge_Native_nDrumBeat(JNIEnv*, jclass) { return engine().chain.drums.beat_.load(); }
 
 JNIEXPORT jstring JNICALL Java_com_g41us_ampforge_Native_nDescribe(JNIEnv* env, jclass) {

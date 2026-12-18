@@ -320,7 +320,12 @@ data class PedalLook(val name: String, val brand: String, val onParam: Int, val 
 
 val PEDALS = listOf(
     PedalLook("NOISE", "Silencer", P.GATE_ON, listOf(Color(0xFF8E9399), Color(0xFF5B5F64)), Color(0xFF111111), C.green),
+    PedalLook("COMP", "Squeeze", P.COMP_ON, listOf(Color(0xFF5E9BFF), Color(0xFF2C5BB8)), Color(0xFFF2F6FF), Color(0xFFFF3B30)),
+    PedalLook("WAH", "Sweep", P.WAH_ON, listOf(Color(0xFF3A3A3E), Color(0xFF141416)), Color(0xFFE5E5EA), Color(0xFFFF3B30)),
+    PedalLook("OCTAVE", "Lowdown", P.OCT_ON, listOf(Color(0xFFFF6B3D), Color(0xFFB8361A)), Color(0xFFFFF1EA), C.green),
     PedalLook("DRIVE", "Verdant OD", P.DRIVE_ON, listOf(Color(0xFF34C759), Color(0xFF1F7A37)), Color(0xFFF6F6F6), Color(0xFFFF3B30)),
+    PedalLook("PHASER", "Swirl", P.PHASER_ON, listOf(Color(0xFFFFCC4D), Color(0xFFC9911A)), Color(0xFF2A1E00), Color(0xFFFF3B30)),
+    PedalLook("TREMOLO", "Pulse", P.TREM_ON, listOf(Color(0xFF2E2A26), Color(0xFF15120F)), Color(0xFFF3E7C9), Color(0xFFFFB340)),
     PedalLook("CHORUS", "Aqua Wave", P.CHORUS_ON, listOf(Color(0xFF64D2FF), Color(0xFF1E7FAE)), Color(0xFF06263A), Color(0xFFFF3B30)),
     PedalLook("DELAY", "Tape Echo", P.DELAY_ON, listOf(Color(0xFFD8DBE0), Color(0xFF9AA0A8)), Color(0xFF1B1E22), C.green),
     PedalLook("REVERB", "Cathedral", P.REV_ON, listOf(Color(0xFFBF5AF2), Color(0xFF6E2C96)), Color(0xFFFAF0FF), Color(0xFF64D2FF)),
@@ -343,8 +348,9 @@ fun Stompbox(look: PedalLook, selected: Boolean, onSelect: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { repeat(3) { MiniKnob() } }
             Spacer(Modifier.height(6.dp))
             // unslop-anything-ignore status-dot -- real status (amp pilot lamp / pedal LED / beat), not decoration
-            Box(Modifier.size(7.dp).shadow(if (on) 6.dp else 0.dp, CircleShape, spotColor = look.led).clip(CircleShape)
-                .background(if (on) look.led else Color(0xFF3A1010)))
+            val glow by animateFloatAsState(if (on) 1f else 0f, androidx.compose.animation.core.tween(220), label = "led")
+            Box(Modifier.size(7.dp).drawBehind { if (glow > 0f) drawCircle(look.led.copy(alpha = 0.45f * glow), size.minDimension * (0.5f + 1.1f * glow)) }
+                .clip(CircleShape).background(androidx.compose.ui.graphics.lerp(Color(0xFF3A1010), look.led, glow)))
             Spacer(Modifier.height(4.dp))
             Text(look.brand, color = look.text.copy(alpha = 0.8f), fontSize = 9.sp, fontStyle = FontStyle.Italic, maxLines = 1)
             Text(look.name, color = look.text, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp, maxLines = 1)
@@ -397,5 +403,19 @@ fun LooperRing(state: Int, position: Float, onPress: () -> Unit, modifier: Modif
             drawCircle(Brush.verticalGradient(listOf(Color(0xFF3A3A3C), Color(0xFF1C1C1E))), size.minDimension / 2 - s * 2)
         }
         content()
+    }
+}
+
+/** A tiny drawing of the amp a preset uses, as its list avatar. */
+@Composable
+fun MiniAmp(look: AmpLook, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width; val h = size.height
+        drawRoundRect(look.tolex, Offset(0f, h * 0.1f), Size(w, h * 0.8f), CornerRadius(w * 0.14f))
+        drawRoundRect(look.grille, Offset(w * 0.1f, h * 0.18f), Size(w * 0.8f, h * 0.38f), CornerRadius(w * 0.06f))
+        drawRoundRect(look.piping, Offset(w * 0.1f, h * 0.18f), Size(w * 0.8f, h * 0.38f), CornerRadius(w * 0.06f), style = Stroke(w * 0.03f))
+        drawRoundRect(Brush.verticalGradient(look.panel, h * 0.62f, h * 0.82f), Offset(w * 0.1f, h * 0.62f), Size(w * 0.8f, h * 0.2f), CornerRadius(w * 0.04f))
+        for (k in 0 until 4) drawCircle(Color(0xFF111111), w * 0.045f, Offset(w * (0.22f + k * 0.18f), h * 0.72f))
+        drawCircle(look.lamp, w * 0.035f, Offset(w * 0.83f, h * 0.27f))
     }
 }

@@ -33,6 +33,8 @@ object Native {
     /** Backing-track audio for chord recognition; chord() returns -1 or 0..11 major, 12..23 minor. */
     fun chordPush(stereo: FloatArray, frames: Int) { if (loaded) nChordPush(stereo, frames) }
     fun chord(): Int = if (loaded) nChord() else -1
+    /** Backing tone snapshot: [bass, lowMid, mid, treble, presence (dB), flatness 0..1]; false on silence. */
+    fun toneProfile(out: FloatArray) = loaded && nToneProfile(out)
     fun drumBeat(): Int = if (loaded) nDrumBeat() else 0
 
     /** Measures 2 s of idle input. learnedNoise() returns 1 while measuring, then the floor in dB. */
@@ -60,6 +62,7 @@ object Native {
     @JvmStatic private external fun nRecSeconds(): Float
     @JvmStatic private external fun nChordPush(stereo: FloatArray, frames: Int)
     @JvmStatic private external fun nChord(): Int
+    @JvmStatic private external fun nToneProfile(out: FloatArray): Boolean
     @JvmStatic private external fun nDrumBeat(): Int
     @JvmStatic private external fun nLearnNoise()
     @JvmStatic private external fun nLearnedNoise(): Float
@@ -84,7 +87,13 @@ object P {
     const val HUM_CUT = 32
     const val DEHISS = 33
     const val DRUMS_ON = 34; const val DRUM_STYLE = 35; const val TEMPO = 36; const val DRUM_LEVEL = 37
-    const val COUNT = 38
+    const val WAH_ON = 38; const val WAH_POS = 39; const val WAH_TILT = 40
+    const val OCT_ON = 41; const val OCT_SUB = 42; const val OCT_UP = 43; const val OCT_FUZZ = 44
+    const val COMP_ON = 45; const val COMP_SUSTAIN = 46; const val COMP_LEVEL = 47
+    const val PHASER_ON = 48; const val PHASER_RATE = 49; const val PHASER_DEPTH = 50
+    const val TREM_ON = 51; const val TREM_RATE = 52; const val TREM_DEPTH = 53
+    const val DUAL_ON = 54; const val AMP_B = 55; const val AMP_B_GAIN = 56; const val DUAL_MODE = 57; const val DUAL_BLEND = 58
+    const val COUNT = 59
 
     val DEFAULTS = floatArrayOf(
         6f,
@@ -101,6 +110,12 @@ object P {
         1f,
         6f,
         0f, 1f, 100f, 6f,
+        0f, 0.5f, 0f,
+        0f, 6f, 0f, 5f,
+        0f, 5f, 5f,
+        0f, 3f, 6f,
+        0f, 4f, 5f,
+        0f, 0f, 5f, 1f, 5f,
     )
 
     const val MODEL_NEURAL = 4

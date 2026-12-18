@@ -9,6 +9,7 @@
 #include "dsp.h"
 #include "tuner.h"
 #include "drums.h"
+#include "fx.h"
 #include <cmath>
 
 namespace nam { class DSP; }
@@ -30,6 +31,12 @@ enum Param {
     kHumCut,                              // 0 off, 1 = 50 Hz, 2 = 60 Hz
     kDehiss,                              // 0..10
     kDrumsOn, kDrumStyle, kTempo, kDrumLevel,  // style index, BPM, 0..10
+    kWahOn, kWahPos, kWahTilt,                 // pos 0..1, tilt = phone drives pos
+    kOctOn, kOctSub, kOctUp, kOctFuzz,         // 0..10
+    kCompOn, kCompSustain, kCompLevel,         // 0..10
+    kPhaserOn, kPhaserRate, kPhaserDepth,      // 0..10
+    kTremOn, kTremRate, kTremDepth,            // 0..10
+    kDualOn, kAmpB, kAmpBGain, kDualMode, kDualBlend,  // model 0..3, gain 0..10, 0 blend / 1 stereo split, blend 0..10
     kParamCount
 };
 
@@ -85,6 +92,18 @@ private:
     Delay delay_;
     Reverb reverb_;
     Chorus chorus_;
+    Compressor comp_;
+    Wah wah_;
+    OctaveFuzz oct_;
+    Phaser phaserL_, phaserR_;
+    Tremolo trem_;
+    Oversampler4x osB_;
+    Preamp preB_;
+    PowerSection powerB_;
+    Convolver cabB_;
+    FizzControl fizzB_;
+    Smoother ampVolB_;
+    std::vector<float> monoB_;
     std::vector<float> stereo_;
 public:
     Looper looper;

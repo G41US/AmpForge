@@ -23,6 +23,12 @@ static const float kDefaults[kParamCount] = {
     1,            // hum cut 50 Hz
     6,            // de-hiss
     0, 1, 100, 6, // drums: off, rock, 100 BPM, level
+    0, 0.5f, 0,   // wah
+    0, 6, 0, 5,   // octave fuzz
+    0, 5, 5,      // compressor
+    0, 3, 6,      // phaser
+    0, 4, 5,      // tremolo
+    0, 0, 5, 1, 5, // dual amp: off, clean, gain 5, stereo split, blend
 };
 
 Chain::Chain() {
@@ -56,6 +62,10 @@ void Chain::init(float fs, int maxBlock) {
     delay_.init(fs);
     reverb_.init(fs);
     chorus_.init(fs);
+    comp_.init(fs); wah_.init(fs); oct_.init(fs); phaserL_.init(fs); phaserR_.init(fs); trem_.init(fs);
+    osB_.reset(); preB_.init(hi); powerB_.init(fs); fizzB_.init(fs);
+    ampVolB_.init(fs, 20, 1);
+    monoB_.assign(maxBlock_, 0.0f);
     drums.init(fs);
     stereo_.assign(size_t(maxBlock_) * 2, 0.0f);
     inGain_.init(fs, 20, dbToGain(param(kInputGain)));
@@ -158,13 +168,20 @@ void Chain::applyParams() {
         if (v != kNam) { pre_.setVoice(v); pre_.reset(); }
     }
     if (changed({kAmpGain, kAmpModel})) pre_.setGain(p[kAmpGain]);
-    if (changed({kBass, kMid, kTreble, kPresence})) power_.set(p[kBass], p[kMid], p[kTreble], p[kPresence]);
+    if (changed({kBass, kMid, kTreble, kPresence})) {
+        power_.set(p[kBass], p[kMid], p[kTreble], p[kPresence]);
+        powerB_.set(p[kBass], p[kMid], p[kTreble], p[kPresence]);
+    }
+    if (changed({kAmpB})) { preB_.setVoice(int(clampf(p[kAmpB], 0, 3))); preB_.reset(); }
+    if (changed({kAmpBGain, kAmpB})) preB_.setGain(p[kAmpBGain]);
+    if (changed({kCompSustain, kCompLevel})) comp_.set(p[kCompSustain], p[kCompLevel]);
     if (changed({kReverbSize, kReverbDamp})) reverb_.set(p[kReverbSize] / 10, p[kReverbDamp] / 10);
     int cab = int(p[kCabType]);
     if (cab != cabLoaded_) {
         if (cab >= 0 && cab < 3) cab_.setIr(builtInIr_[cab]);
         else if (cab == 3 && custom_) cab_.setIr(*custom_);
         else cab_.setIr(builtInIr_[2]);
+        cabB_.setIr(cab >= 0 && cab < 3 ? builtInIr_[cab] : (cab == 3 && custom_ ? *custom_ : builtInIr_[2]));
         cabLoaded_ = cab;
     }
     for (int i = 0; i < kParamCount; ++i) applied_[i] = p[i];
@@ -188,8 +205,10 @@ void Chain::processChunk(const float* in, float* out, int n) {
     const float inGainT = dbToGain(p[kInputGain]);
     float peakIn = 0, peakOut = 0;
 
-    // Stage 1: input, gate, oversampled clipping.
+    // Stage 1: input, gate, pedals, oversampled clipping.
     float hi[Oversampler4x::kFactor];
+    const bool compOn = p[kCompOn] > 0.5f, wahOn = p[kWahOn] > 0.5f, octOn = p[kOctOn] > 0.5f;
+    const bool dual = ampOn && p[kDualOn] > 0.5f;
     const bool humOn = p[kHumCut] > 0.5f;
     int learn = learnLeft_.load(std::memory_order_relaxed);
     float learnMax = learn > 0 ? learnMax_.load(std::memory_order_relaxed) : 0;
@@ -208,12 +227,18 @@ void Chain::processChunk(const float* in, float* out, int n) {
             gateGain_[i] = 1.0f;
             gateKey_[i] = 1.0f;
         }
-        if (driveOn || builtIn) {
+        if (compOn) x = comp_.process(x);
+        if (wahOn) x = wah_.process(x, p[kWahPos]);
+        if (octOn) x = oct_.process(x, p[kOctSub], p[kOctUp], p[kOctFuzz]);
+        if (driveOn || builtIn || dual) {
             os_.up(x, hi);
-            for (float& s : hi) {
-                if (driveOn) s = drive_.process(s);
-                if (builtIn) s = pre_.process(s);
+            if (driveOn) for (float& s : hi) s = drive_.process(s);
+            if (dual) {
+                float hiB[Oversampler4x::kFactor];
+                for (int k = 0; k < Oversampler4x::kFactor; ++k) hiB[k] = preB_.process(hi[k]);
+                monoB_[i] = osB_.down(hiB);
             }
+            if (builtIn) for (float& s : hi) s = pre_.process(s);
             x = os_.down(hi);
         }
         mono_[i] = x;
@@ -249,10 +274,28 @@ void Chain::processChunk(const float* in, float* out, int n) {
         }
         if (cabOn) x = cab_.process(x);
         // Gate again after the amp: amp compression would otherwise hold the hissy tail up.
-        x *= std::max(gateGain_[i], 0.28f);
-        if (p[kDehiss] > 0.05f && (driveOn || model != kClean || useNam)) x = fizz_.process(x, gateKey_[i]);
+        const float post = std::max(gateGain_[i], 0.28f);
+        x *= post;
+        const bool fizzOn = p[kDehiss] > 0.05f && (driveOn || model != kClean || useNam);
+        if (fizzOn) x = fizz_.process(x, gateKey_[i]);
         float l = x, r = x;
-        if (chorusOn) chorus_.process(x, 0.2f + p[kChorusRate] * 0.5f, p[kChorusDepth] / 10.0f, p[kChorusMix] / 10.0f, l, r);
+        if (dual) {
+            float xb = powerB_.process(monoB_[i], int(p[kAmpB]) == kClean ? 0.8f : 1.4f) * ampVolB_.next(volT);
+            if (cabOn) xb = cabB_.process(xb);
+            xb *= post;
+            if (fizzOn) xb = fizzB_.process(xb, gateKey_[i]);
+            if (p[kDualMode] > 0.5f) { l = x; r = xb; }  // amp A left, amp B right
+            else { const float b = p[kDualBlend] / 10.0f; l = r = x * (1 - b) + xb * b; }
+        }
+        if (p[kPhaserOn] > 0.5f) { l = phaserL_.process(l, p[kPhaserRate], p[kPhaserDepth], 0); r = phaserR_.process(r, p[kPhaserRate], p[kPhaserDepth], 0.25f); }
+        if (p[kTremOn] > 0.5f) { const float g = trem_.gain(p[kTremRate], p[kTremDepth]); l *= g; r *= g; }
+        if (chorusOn) {
+            const float m = 0.5f * (l + r);
+            float cl, cr;
+            chorus_.process(m, 0.2f + p[kChorusRate] * 0.5f, p[kChorusDepth] / 10.0f, p[kChorusMix] / 10.0f, cl, cr);
+            l += cl - m;
+            r += cr - m;
+        }
         if (delayOn) {
             float m = 0.5f * (l + r);
             float wet = delay_.process(m, p[kDelayTime], fb, dMix) - m;

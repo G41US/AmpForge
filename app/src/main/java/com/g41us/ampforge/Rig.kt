@@ -342,6 +342,9 @@ object Rig {
 
     fun toggle(id: Int) = set(id, if (on(id)) 0f else 1f)
 
+    /** For continuous controllers (phone tilt, expression pedal): no prefs write on every move. */
+    fun setLive(id: Int, v: Float) { values[id] = v; Native.setParam(id, v) }
+
     /** Sends everything to the engine, including the model and IR files. */
     fun pushAll() {
         for (i in 0 until P.COUNT) Native.setParam(i, values[i])
@@ -752,7 +755,7 @@ object Rig {
     private fun style(name: String, vararg o: Pair<Int, Float>) = Preset(name, values(o), builtIn = true, category = "Styles")
 
     fun apply(p: Preset) {
-        val keep = setOf(P.INPUT_GAIN, P.MASTER, P.MUTE, P.LOOP_LEVEL, P.HUM_CUT, P.DEHISS, P.GATE_THRESH, P.DRUMS_ON, P.DRUM_STYLE, P.TEMPO, P.DRUM_LEVEL)
+        val keep = setOf(P.INPUT_GAIN, P.MASTER, P.MUTE, P.LOOP_LEVEL, P.HUM_CUT, P.DEHISS, P.GATE_THRESH, P.DRUMS_ON, P.DRUM_STYLE, P.TEMPO, P.DRUM_LEVEL, P.WAH_TILT)
         for (i in 0 until P.COUNT) if (i !in keep) set(i, p.values[i])
         // The gate follows your rig's measured noise, never going below what the preset asks for.
         val floor = noiseFloor
@@ -769,8 +772,10 @@ object Rig {
         save()
     }
 
-    fun saveCurrentAs(name: String) {
-        val p = Preset(name.trim().ifEmpty { "My Rig" }, values.toFloatArray(), modelName, irName)
+    /** Saves the current rig, or the given values (a shared or matched tone), as a preset and switches to it. */
+    fun saveCurrentAs(name: String, v: FloatArray? = null) {
+        if (v != null) for (i in 0 until P.COUNT) if (i != P.INPUT_GAIN && i != P.MASTER && i != P.MUTE) set(i, v[i])
+        val p = Preset(name.trim().ifEmpty { "My Rig" }, values.toFloatArray(), if (v == null) modelName else null, if (v == null) irName else null)
         userPresets.removeAll { it.name == p.name }
         userPresets.add(0, p)
         presetName = p.name

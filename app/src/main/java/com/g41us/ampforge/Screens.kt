@@ -72,6 +72,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -138,13 +140,23 @@ fun PowerButton() {
 
 /** Red record dot; turns into a stop square with a running timer while recording. */
 @Composable
-fun RecordButton() {
+fun RecordButton(offerVideo: Boolean = false) {
     val ctx = LocalContext.current
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val rec = Takes.recording
+    var choosing by remember { mutableStateOf(false) }
+    val start = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); Takes.toggle(ctx) }
+    Box {
+    androidx.compose.material3.DropdownMenu(choosing, { choosing = false }, containerColor = C.card2) {
+        androidx.compose.material3.DropdownMenuItem({ Text("Audio", color = C.label) }, { choosing = false; start() },
+            leadingIcon = { Icon(Icons.headphones, null, tint = C.label, modifier = Modifier.size(20.dp)) })
+        androidx.compose.material3.DropdownMenuItem({ Text("Video", color = C.label) }, { choosing = false; VideoTake.open = true },
+            leadingIcon = { Icon(Icons.camera, null, tint = C.label, modifier = Modifier.size(20.dp)) })
+    }
     Row(
         Modifier.height(44.dp).clip(CircleShape).background(if (rec) C.red.copy(alpha = 0.18f) else C.card2)
-            .clickable { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); Takes.toggle(ctx) }.padding(horizontal = 12.dp),
+            .clickable { if (offerVideo && !rec) choosing = true else start() }.padding(horizontal = 12.dp)
+            .semantics { contentDescription = if (rec) "Stop recording" else "Record" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(if (rec) 14.dp else 18.dp).clip(if (rec) RoundedCornerShape(3.dp) else CircleShape).background(C.red))
@@ -153,6 +165,7 @@ fun RecordButton() {
             val t = Takes.seconds.toInt()
             Text("%d:%02d".format(t / 60, t % 60), color = C.red, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, style = Tabular)
         }
+    }
     }
 }
 
@@ -189,7 +202,7 @@ private fun IconPill(icon: ImageVector, label: String, tint: Color, onClick: () 
 @Composable
 fun RigScreen(pad: PaddingValues, r: Readings) {
     var picker by remember { mutableStateOf<String?>(null) }
-    var pedal by rememberSaveable { mutableIntStateOf(1) }
+    var pedal by rememberSaveable { mutableIntStateOf(4) }
     val scope = rememberCoroutineScope()
     val model = Rig[P.AMP_MODEL].toInt().coerceIn(0, 4)
     val pager = rememberPagerState(initialPage = model) { AMPS.size }
@@ -237,6 +250,34 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
                     Text(if (Rig.loading) "Loading…" else ".nam capture · free on tone3000.com", color = C.secondary, fontSize = 12.sp)
                 }
                 Icon(Icons.chevron, null, tint = C.tertiary, modifier = Modifier.size(16.dp))
+            }
+        }
+
+        // ---- Second amp
+        Spacer(Modifier.height(12.dp))
+        Card {
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Second amp", color = C.label, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text(if (Rig[P.DUAL_MODE] > 0.5f) "Left and right for a wide stereo sound" else "Blended with the main amp", color = C.secondary, fontSize = 13.sp)
+                    }
+                    Toggle(Rig.on(P.DUAL_ON), { Rig.toggle(P.DUAL_ON) })
+                }
+                if (Rig.on(P.DUAL_ON)) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AMPS.take(4).forEachIndexed { i, a -> Chip(a.name, Rig[P.AMP_B].toInt() == i) { Rig.set(P.AMP_B, i.toFloat()) } }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Segmented(listOf("Blend", "Stereo split"), if (Rig[P.DUAL_MODE] > 0.5f) 1 else 0, { Rig.set(P.DUAL_MODE, it.toFloat()) })
+                    Spacer(Modifier.height(12.dp))
+                    KnobRow {
+                        Knob("Gain", Rig[P.AMP_B_GAIN], { Rig.set(P.AMP_B_GAIN, it) })
+                        if (Rig[P.DUAL_MODE] < 0.5f) Knob("Blend", Rig[P.DUAL_BLEND], { Rig.set(P.DUAL_BLEND, it) }, format = { "${(it * 10).roundToInt()}%" })
+                    }
+                    Text("Use headphones to hear the stereo split.", color = C.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                }
             }
         }
 
@@ -303,6 +344,33 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
                             Knob("Tone", Rig[P.DRIVE_TONE], { Rig.set(P.DRIVE_TONE, it) }, accent = tint)
                             Knob("Level", Rig[P.DRIVE_LEVEL], { Rig.set(P.DRIVE_LEVEL, it) }, default = 6f, accent = tint)
                         }
+                        P.COMP_ON -> {
+                            Knob("Sustain", Rig[P.COMP_SUSTAIN], { Rig.set(P.COMP_SUSTAIN, it) }, accent = tint)
+                            Knob("Level", Rig[P.COMP_LEVEL], { Rig.set(P.COMP_LEVEL, it) }, accent = tint)
+                        }
+                        P.WAH_ON -> {
+                            Knob("Position", Rig[P.WAH_POS] * 10, { Rig.set(P.WAH_POS, it / 10f) }, default = 5f, accent = tint,
+                                format = { if (Rig.on(P.WAH_TILT)) "Tilt" else "%.1f".format(it) })
+                            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                                Text("Tilt the phone", color = C.label, fontSize = 15.sp)
+                                Text("Flat = heel, upright = toe. Or plug in an expression pedal (MIDI).", color = C.secondary, fontSize = 12.sp)
+                                Spacer(Modifier.height(6.dp))
+                                Toggle(Rig.on(P.WAH_TILT), { Rig.toggle(P.WAH_TILT) })
+                            }
+                        }
+                        P.OCT_ON -> {
+                            Knob("Sub", Rig[P.OCT_SUB], { Rig.set(P.OCT_SUB, it) }, default = 6f, accent = tint)
+                            Knob("Up", Rig[P.OCT_UP], { Rig.set(P.OCT_UP, it) }, default = 0f, accent = tint)
+                            Knob("Fuzz", Rig[P.OCT_FUZZ], { Rig.set(P.OCT_FUZZ, it) }, accent = tint)
+                        }
+                        P.PHASER_ON -> {
+                            Knob("Rate", Rig[P.PHASER_RATE], { Rig.set(P.PHASER_RATE, it) }, default = 3f, accent = tint)
+                            Knob("Depth", Rig[P.PHASER_DEPTH], { Rig.set(P.PHASER_DEPTH, it) }, default = 6f, accent = tint)
+                        }
+                        P.TREM_ON -> {
+                            Knob("Speed", Rig[P.TREM_RATE], { Rig.set(P.TREM_RATE, it) }, default = 4f, accent = tint)
+                            Knob("Depth", Rig[P.TREM_DEPTH], { Rig.set(P.TREM_DEPTH, it) }, accent = tint)
+                        }
                         P.CHORUS_ON -> {
                             Knob("Rate", Rig[P.CHORUS_RATE], { Rig.set(P.CHORUS_RATE, it) }, default = 3f, accent = tint)
                             Knob("Depth", Rig[P.CHORUS_DEPTH], { Rig.set(P.CHORUS_DEPTH, it) }, accent = tint)
@@ -330,6 +398,12 @@ fun RigScreen(pad: PaddingValues, r: Readings) {
                 KnobRow {
                     Knob("Input", Rig[P.INPUT_GAIN], { Rig.set(P.INPUT_GAIN, it) }, -12f, 24f, 6f, C.orange, format = { "%+.0f dB".format(it) })
                     Knob("Master", Rig[P.MASTER], { Rig.set(P.MASTER, it) }, -40f, 6f, -6f, C.orange, format = { "%+.0f dB".format(it) })
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PillButton("Auto level", { autoLevel() }, tint = C.label)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Strum hard for 2 seconds and it sets the input for you.", color = C.secondary, fontSize = 13.sp)
                 }
             }
         }
@@ -392,6 +466,11 @@ fun LooperCard(r: Readings) {
                 Toggle(Footswitch.enabled, { Footswitch.set(it) })
             }
             if (!Amp.on) Text("Turn the amp on to use the looper.", color = C.secondary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            Text(
+                if (Midi.devices.isEmpty()) "MIDI pedals: plug one in over USB. CC 82 = loop, CC 83 = stop."
+                else "MIDI: ${Midi.devices.joinToString()} connected. CC 82 = loop, CC 83 = stop, CC 80/81 = next/previous preset.",
+                color = if (Midi.devices.isEmpty()) C.secondary else C.green, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp),
+            )
         }
     }
 }
@@ -497,7 +576,7 @@ fun LibrarySheet(kind: String, onDismiss: () -> Unit, onPick: (String) -> Unit) 
             }
             if (kind == "models") {
                 Spacer(Modifier.height(12.dp))
-                PillButton("Browse free models", { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.tone3000.com/search?gear=amp"))) })
+                PillButton("Browse free models", { onDismiss(); ToneBrowser.open = true })
             }
         }
     }
@@ -604,9 +683,11 @@ fun PresetsScreen(pad: PaddingValues) {
     ScreenColumn(pad) {
         LargeTitle("Presets", Rig.presetName) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                PillButton("Stage", { Stage.open = true }, tint = C.red, icon = Icons.stage)
+                HeaderIcon(Icons.stage, "Stage mode") { Stage.open = true }
                 Spacer(Modifier.width(8.dp))
-                PillButton("Save", { naming = true; tab = 2 }, icon = Icons.plus)
+                HeaderIcon(Icons.share, "Share this tone") { ToneShare.share(context, Rig.presetName, Rig.values.toList()) }
+                Spacer(Modifier.width(8.dp))
+                HeaderIcon(Icons.plus, "Save as preset") { naming = true; tab = 2 }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -684,12 +765,17 @@ fun PresetsScreen(pad: PaddingValues) {
         } else allList
         Text(
             when (tab) {
-                0 -> if (songQuery.isBlank()) "Built-in tone approximations. Search locally or find recordings online." else "${list.size} local tone preset(s)."
+                0 -> if (songQuery.isBlank()) "Tones matched to famous recordings. Tap Backing to play along."
+                    else if (list.isEmpty()) "" else if (list.size == 1) "1 tone ready" else "${list.size} tones ready"
                 1 -> "Starting points for every style."
                 else -> if (list.isEmpty()) "Dial in a sound you love, then tap Save." else "Your saved rigs."
             },
             color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 8.dp),
         )
+        if (tab == 2) {
+            PillButton("Paste tone", { ToneShare.paste(context) }, tint = C.label, icon = Icons.plus)
+            Spacer(Modifier.height(10.dp))
+        }
         if (list.isNotEmpty()) Card {
             Column {
                 if (tab == 0 && songQuery.isNotBlank()) {
@@ -711,19 +797,17 @@ fun PresetsScreen(pad: PaddingValues) {
                 PillButton("Show more (${list.size - shown} left)", { shown += 40 })
             }
         } else if (list.isEmpty() && tab == 0 && songQuery.isNotBlank()) {
-            Text("No local tone found. Search online to find recordings and available tones.", color = C.secondary, fontSize = 14.sp,
+            Text("Not in the built-in songs yet. Tap Search online to find it.", color = C.secondary, fontSize = 14.sp,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
         }
 
         if (tab == 0 && onlineSearched) {
-            Spacer(Modifier.height(14.dp))
-            Text("SONG MATCHES", color = C.orange, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+            SectionTitle("Song matches")
             if (onlineResults.isEmpty() && !onlineLoading && onlineError == null) {
-                Text("No online recording found. Try the song title only.", color = C.secondary, fontSize = 14.sp,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
+                Text("No recording found. Try just the song title.", color = C.secondary, fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
             }
-            libraryError?.let { Text(it, color = C.secondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) }
+            libraryError?.let { Text(it, color = C.secondary, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) }
             if (onlineResults.isNotEmpty()) Card {
                 Column {
                     onlineResults.forEachIndexed { i, recording ->
@@ -734,56 +818,42 @@ fun PresetsScreen(pad: PaddingValues) {
                                 normalizeMusicText(preset.artist.orEmpty()).let { it == artistKey || it.contains(artistKey) || artistKey.contains(it) }
                         }
                         val onlineTone = findOnlineTone(onlineToneEntries, recording)
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-                            Text(recording.title, color = C.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(recording.artist + (recording.firstReleaseDate?.let { " · $it" } ?: ""), color = C.secondary, fontSize = 13.sp)
+                        // One action per song: load the best tone we have (or build one), then play along.
+                        val play: () -> Unit = {
                             when {
-                                // Prefer the app's reviewed local preset over a remote catalog entry for the same song.
-                                localTone != null -> {
-                                    Spacer(Modifier.height(8.dp))
-                                    PillButton("Apply local song tone", { Rig.apply(localTone) }, tint = C.orange, filled = true)
-                                }
-                                onlineTone != null -> {
-                                    Text("Online tone · ${onlineTone.part}", color = C.green, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
-                                    PillButton("Apply online tone", { Rig.apply(onlineTonePreset(onlineTone)) }, tint = C.orange, filled = true)
-                                    Text(onlineTone.description, color = C.tertiary, fontSize = 11.sp)
-                                }
-                                else -> {
-                                    Spacer(Modifier.height(6.dp))
-                                    Text("No exact tone in the library yet.", color = C.tertiary, fontSize = 12.sp)
-                                    PillButton(if (generatingId == recording.id) "Generating…" else "Generate closest starter tone", {
-                                        if (generatingId == null) {
-                                            generatingId = recording.id
-                                            scope.launch {
-                                                val genres = try { fetchMusicBrainzArtistGenres(recording.artistId) } catch (_: Exception) { emptyList() }
-                                                Rig.apply(generateClosestTone(recording, genres))
-                                                Rig.message = "Generated an approximate starter tone. Adjust it to your guitar and amp."
-                                                generatingId = null
-                                            }
-                                        }
-                                    }, tint = C.orange, filled = true)
+                                localTone != null -> { Rig.apply(localTone); Backing.request = "${recording.title} ${recording.artist}" }
+                                onlineTone != null -> { Rig.apply(onlineTonePreset(onlineTone)); Backing.request = "${recording.title} ${recording.artist}" }
+                                generatingId == null -> {
+                                    generatingId = recording.id
+                                    scope.launch {
+                                        val genres = try { fetchMusicBrainzArtistGenres(recording.artistId) } catch (_: Exception) { emptyList() }
+                                        Rig.apply(generateClosestTone(recording, genres))
+                                        generatingId = null
+                                        Backing.request = "${recording.title} ${recording.artist}"
+                                    }
                                 }
                             }
-                            Spacer(Modifier.height(8.dp))
-                            // Same Play-along flow as the song presets: load the best tone we have, then open the backing.
-                            PillButton("Backing", {
-                                localTone?.let { Rig.apply(it) } ?: onlineTone?.let { Rig.apply(onlineTonePreset(it)) }
-                                Backing.request = "${recording.title} ${recording.artist}"
-                            }, tint = C.orange, icon = Icons.backing)
                         }
-                        Spacer(Modifier.height(8.dp))
-                        PillButton("Search guitar presets online", {
-                            val query = "${recording.title} ${recording.artist} guitar tone preset"
-                            val searchUri = Uri.Builder().scheme("https").authority("www.google.com").path("/search")
-                                .appendQueryParameter("q", query).build()
-                            context.startActivity(Intent(Intent.ACTION_VIEW, searchUri))
-                        }, tint = C.blue)
+                        Row(Modifier.fillMaxWidth().clickable(onClick = play).padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(recording.title, color = C.label, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(recording.artist + (recording.firstReleaseDate?.take(4)?.let { " · $it" } ?: ""), color = C.secondary, fontSize = 13.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    when { localTone != null -> "Tone ready"; onlineTone != null -> "Tone ready · ${onlineTone.part}"; else -> "Approximate tone from the genre" },
+                                    color = if (localTone != null || onlineTone != null) C.green else C.secondary, fontSize = 12.sp,
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            PillButton(if (generatingId == recording.id) "Building…" else "Play along", play, tint = C.orange, filled = true, icon = Icons.backing)
+                        }
                         if (i < onlineResults.lastIndex) Box(Modifier.padding(start = 14.dp).fillMaxWidth().height(0.5.dp).background(C.sep))
                     }
                 }
             }
-            Text("MusicBrainz identifies recordings. AmpForge tones are curated settings or clearly labeled generated approximations—not official artist presets or audio-analyzed matches.",
-                color = C.tertiary, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp))
+            Text("Tones are approximations, not official artist settings.", color = C.secondary, fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))
         }
     }
 }
@@ -800,14 +870,7 @@ private fun PresetRow(p: Preset, divider: Boolean, onBacking: (Preset) -> Unit) 
             Modifier.fillMaxWidth().clickable { Rig.apply(p) }.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // iOS-style avatar: amp colours with the preset initials
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(11.dp))
-                    .background(Brush.linearGradient(listOf(look.piping, look.panel.last()))),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(initials(p.name), color = if (amp == 1 || amp == 2) Color(0xFF1A1408) else Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
+            MiniAmp(look, Modifier.size(44.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(p.name, color = if (current) C.orange else C.label, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -819,16 +882,16 @@ private fun PresetRow(p: Preset, divider: Boolean, onBacking: (Preset) -> Unit) 
             }
             if (current) Icon(Icons.check, null, tint = C.orange, modifier = Modifier.size(20.dp))
             if (!p.builtIn) {
-                Spacer(Modifier.width(12.dp))
-                Icon(Icons.trash, "Delete", tint = C.red, modifier = Modifier.size(20.dp).clickable { Rig.deletePreset(p) })
+                val ctx = LocalContext.current
+                Spacer(Modifier.width(4.dp))
+                IconPill(Icons.share, "Share", C.label) { ToneShare.share(ctx, p.name, p.values.toList()) }
+                IconPill(Icons.trash, "Delete", C.red) { Rig.deletePreset(p) }
             }
         }
         if (divider) Box(Modifier.padding(start = 70.dp).fillMaxWidth().height(0.5.dp).background(C.sep))
     }
 }
 
-private fun initials(name: String) = name.split(" ", "'", "(").filter { it.isNotBlank() && it[0].isLetterOrDigit() }
-    .take(2).joinToString("") { it.take(1).uppercase() }
 
 private fun presetSummary(p: Preset): String {
     val v = p.values
@@ -1192,8 +1255,8 @@ fun StudioScreen(pad: PaddingValues) {
         else Card {
             Column {
                 items.forEachIndexed { i, f ->
-                    val secs = (f.length() - 44) / (4 * 48000)
-                    ListRow(f.nameWithoutExtension.removePrefix("AmpForge "), if (f.extension == "mp4") "Video" else "Audio · %d:%02d".format(secs / 60, secs % 60),
+                    val secs = remember(f) { Takes.length(f) }
+                    ListRow(f.nameWithoutExtension.removePrefix("AmpForge "), (if (f.extension == "mp4") "Video" else "Audio") + " · %d:%02d".format(secs / 60, secs % 60),
                         icon = if (f.extension == "mp4") Icons.camera else Icons.backing, iconTint = if (f.extension == "mp4") C.orange else C.red,
                         divider = i < items.lastIndex, onClick = { Takes.play(ctx, f) }, trailing = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1245,12 +1308,22 @@ fun JamScreen() {
                 Text(Rig.presetName, color = C.orange, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (!Amp.on) { PowerButton(); Spacer(Modifier.width(8.dp)) }
-            Box(Modifier.size(44.dp).clip(CircleShape).background(C.card2).clickable {
-                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); VideoTake.open = true
-            }, contentAlignment = Alignment.Center) { Icon(Icons.camera, "Record video", tint = C.label, modifier = Modifier.size(20.dp)) }
+            val ctx = LocalContext.current
+            PillButton(if (ToneMatch.running) "Listening…" else "Match tone", {
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                ToneMatch.start(ctx, Rig.presetName)
+            }, tint = C.label)
             Spacer(Modifier.width(8.dp))
-            RecordButton()
+            RecordButton(offerVideo = true)
         }
         Box(Modifier.weight(1f)) { BackingTrackSearchScreen(PaddingValues(0.dp)) }
+    }
+}
+
+/** Quiet round icon button for screen headers. */
+@Composable
+fun HeaderIcon(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Box(Modifier.size(44.dp).clip(CircleShape).background(C.card2).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = C.label, modifier = Modifier.size(20.dp))
     }
 }

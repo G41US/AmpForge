@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -143,12 +144,29 @@ private fun RoundButton(label: String, onClick: () -> Unit) {
 object Stage {
     var open by mutableStateOf(false)
 
-    /** Your presets first, then the ones you used most recently. */
+    /** The gig setlist, in order, saved on the phone. */
+    val custom = mutableStateListOf<String>()
+    private var loaded = false
+
+    fun load(context: android.content.Context) {
+        if (loaded) return
+        loaded = true
+        prefs = context.getSharedPreferences("rig", android.content.Context.MODE_PRIVATE)
+        prefs?.getString("setlist", null)?.let { s -> val a = org.json.JSONArray(s); for (i in 0 until a.length()) custom += a.getString(i) }
+    }
+    private var prefs: android.content.SharedPreferences? = null
+    fun saveCustom() { prefs?.edit()?.putString("setlist", org.json.JSONArray(custom.toList()).toString())?.apply() }
+
+    /** Your setlist if you made one; otherwise your presets, then the ones used most recently. */
     fun setlist(): List<Preset> {
         val all = Rig.userPresets + Rig.builtInPresets
+        if (custom.isNotEmpty()) return custom.mapNotNull { n -> all.firstOrNull { it.name == n } }.ifEmpty { Rig.stylePresets }
         val recent = Rig.recent.mapNotNull { n -> all.firstOrNull { it.name == n } }
         return (Rig.userPresets + recent).distinctBy { it.name }.ifEmpty { Rig.stylePresets }
     }
+
+    /** MIDI Program Change n picks setlist slot n. */
+    fun select(n: Int) { setlist().getOrNull(n)?.let { Rig.apply(it) } }
 
     fun step(delta: Int) {
         val list = setlist()
@@ -160,7 +178,7 @@ object Stage {
 @Composable
 fun StageScreen() {
     androidx.activity.compose.BackHandler { Stage.open = false }
-    val list = remember(Rig.userPresets.size, Rig.recent.size) { Stage.setlist() }
+    val list = remember(Rig.userPresets.size, Rig.recent.size, Stage.custom.toList()) { Stage.setlist() }
     val current = list.firstOrNull { it.name == Rig.presetName }
     Column(
         Modifier.fillMaxSize().background(Color.Black).clickable(enabled = false) {}
@@ -174,6 +192,8 @@ fun StageScreen() {
             Text(if (Amp.on) "Amp on" else "Amp off", color = if (Amp.on) C.green else C.secondary, fontSize = 14.sp)
             Spacer(Modifier.weight(1f))
             if (!Amp.on) { PowerButton(); Spacer(Modifier.width(10.dp)) }
+            PillButton("Setlist", { SetlistEdit.open = true }, tint = C.label)
+            Spacer(Modifier.width(10.dp))
             Box(Modifier.size(44.dp).clip(CircleShape).background(C.card2).clickable { Stage.open = false }, contentAlignment = Alignment.Center) {
                 Icon(Icons.close, "Exit stage mode", tint = C.label, modifier = Modifier.size(20.dp))
             }
@@ -186,7 +206,7 @@ fun StageScreen() {
             BigButton("Previous", Modifier.weight(1f), back = true) { Stage.step(-1) }
             BigButton("Next", Modifier.weight(1f)) { Stage.step(1) }
         }
-        Text("Footswitch: volume up / page down = next, volume down / page up = previous",
+        Text("Footswitch or MIDI pedal: volume up / page down = next, volume down / page up = previous",
             color = C.tertiary, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp))
         // unslop-anything-ignore unvirtualized-list -- stage setlist is capped at your presets + 12 recent
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -358,13 +378,18 @@ private fun CircleIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 
 /** Joins the camera's silent video with the amp's WAV, encoding the audio to AAC. */
 object Mux {
-    fun combine(video: File, wav: File, out: File) {
-        val ex = MediaExtractor().apply { setDataSource(video.path) }
-        val vIndex = (0 until ex.trackCount).first { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)!!.startsWith("video/") }
-        ex.selectTrack(vIndex)
-        val vFormat = ex.getTrackFormat(vIndex)
+    /** video == null writes an audio-only .m4a. */
+    fun combine(video: File?, wav: File, out: File) {
+        val ex = MediaExtractor()
+        var vFormat: MediaFormat? = null
+        if (video != null) {
+            ex.setDataSource(video.path)
+            val vIndex = (0 until ex.trackCount).first { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)!!.startsWith("video/") }
+            ex.selectTrack(vIndex)
+            vFormat = ex.getTrackFormat(vIndex)
+        }
         val muxer = MediaMuxer(out.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-        if (vFormat.containsKey(MediaFormat.KEY_ROTATION)) muxer.setOrientationHint(vFormat.getInteger(MediaFormat.KEY_ROTATION))
+        if (vFormat?.containsKey(MediaFormat.KEY_ROTATION) == true) muxer.setOrientationHint(vFormat.getInteger(MediaFormat.KEY_ROTATION))
 
         val raf = RandomAccessFile(wav, "r")
         val header = ByteArray(44).also { raf.readFully(it) }
@@ -396,12 +421,12 @@ object Mux {
             val o = enc.dequeueOutputBuffer(info, 10_000)
             if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 aTrack = muxer.addTrack(enc.outputFormat)
-                val vTrack = muxer.addTrack(vFormat)
+                val vTrack = vFormat?.let { muxer.addTrack(it) } ?: -1
                 muxer.start()
                 // Whole picture track first; MP4 does not need the two interleaved.
                 val vb = ByteBuffer.allocate(4 * 1024 * 1024)
                 val vi = MediaCodec.BufferInfo()
-                while (true) {
+                while (vTrack >= 0) {
                     val size = ex.readSampleData(vb, 0)
                     if (size < 0) break
                     val key = (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0

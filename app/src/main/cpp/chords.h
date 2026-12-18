@@ -67,6 +67,33 @@ public:
         return bestScore > 0.42f && bestScore - second > 0.015f ? best : -1;
     }
 
+    // For tone matching: energy in bass/low-mid/mid/treble/presence bands (dB) and how noise-like
+    // (distorted) the 1-5 kHz range is, 0 = pure tones, 1 = flat noise. Returns false on silence.
+    bool profile(float bandsDb[5], float& flatness) {
+        const uint32_t w = w_.load(std::memory_order_acquire);
+        if (w < uint32_t(kN)) return false;
+        std::vector<std::complex<float>> x(kN);
+        double energy = 0;
+        for (int i = 0; i < kN; ++i) {
+            float v = ring_[(w - kN + i) & (kRing - 1)];
+            energy += double(v) * v;
+            x[i] = v * (0.5f - 0.5f * std::cos(2 * 3.14159265f * i / (kN - 1)));
+        }
+        if (energy / kN < 1e-6) return false;
+        fft(x);
+        static const float edges[6] = {80, 250, 800, 2000, 4000, 5900};
+        double band[5] = {}, logSum = 0, linSum = 0;
+        int flatN = 0;
+        for (int b = 1; b < kN / 2; ++b) {
+            float f = b * fs_ / kN, p = std::norm(x[b]);
+            for (int k = 0; k < 5; ++k) if (f >= edges[k] && f < edges[k + 1]) band[k] += p;
+            if (f >= 1000 && f <= 5000) { logSum += std::log(p + 1e-12); linSum += p; ++flatN; }
+        }
+        for (int k = 0; k < 5; ++k) bandsDb[k] = float(10 * std::log10(band[k] + 1e-12));
+        flatness = flatN ? float(std::exp(logSum / flatN) / (linSum / flatN + 1e-12)) : 0;
+        return true;
+    }
+
     void clear() { w_.store(0); }
 
 private:

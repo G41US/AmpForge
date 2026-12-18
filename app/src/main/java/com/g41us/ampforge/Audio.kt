@@ -264,10 +264,22 @@ object Takes {
         val f = file ?: return
         if (secs < 0.5f) { f.delete(); Rig.message = "Recording too short."; return }
         if (withBacking_ && !Listen.heard) Rig.message = "The backing came through silent, so only your guitar was recorded. Start the video playing, then record."
-        last = f
+        saving = true
+        compressTake(f) { m4a -> saving = false; last = m4a ?: f }
     }
 
-    fun mime(f: java.io.File) = if (f.extension == "mp4") "video/mp4" else "audio/wav"
+    var saving by mutableStateOf(false)
+
+    /** Length in seconds for the recordings list. */
+    fun length(f: java.io.File): Int = try {
+        android.media.MediaMetadataRetriever().run {
+            setDataSource(f.path)
+            val ms = extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            release(); (ms / 1000).toInt()
+        }
+    } catch (_: Exception) { 0 }
+
+    fun mime(f: java.io.File) = when (f.extension) { "mp4" -> "video/mp4"; "m4a" -> "audio/mp4"; else -> "audio/wav" }
 
     fun share(context: Context, f: java.io.File) {
         val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.updates", f)

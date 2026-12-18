@@ -137,6 +137,7 @@ fun Knob(
     val current by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
     var drag by remember { mutableFloatStateOf(0f) }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val norm = ((value - min) / (max - min)).coerceIn(0f, 1f)
     Column(modifier.width(size + 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(
@@ -146,6 +147,9 @@ fun Knob(
                         c.consume()
                         drag = (drag + dx / (size.toPx() * 3.2f)).coerceIn(0f, 1f)
                         val v = min + drag * (max - min)
+                        // A light tick every tenth of the travel, like a stepped pot.
+                        if ((drag * 10).toInt() != (((current - min) / (max - min)) * 10).toInt())
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentFrequentTick)
                         change(if (max - min > 50) v.roundToInt().toFloat() else (v * 10).roundToInt() / 10f)
                     }
                 }
@@ -184,8 +188,14 @@ fun KnobRow(content: @Composable RowScope.() -> Unit) {
 fun Meter(level: Float, modifier: Modifier = Modifier) {
     val db = if (level <= 0f) -60f else 20 * kotlin.math.log10(level)
     val n = ((db + 60) / 60).coerceIn(0f, 1f)
+    // Peak hold: the marker stays at the loudest point for a second, then falls.
+    var peak by remember { mutableFloatStateOf(0f) }
+    var peakAt by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    val now = System.currentTimeMillis()
+    if (n >= peak) { peak = n; peakAt = now } else if (now - peakAt > 1000) peak = (peak - 0.02f).coerceAtLeast(n)
     Canvas(modifier.height(6.dp).fillMaxWidth().clip(CircleShape).background(C.card3)) {
         drawRect(Brush.horizontalGradient(listOf(C.green, C.green, C.yellow, C.red), 0f, size.width), size = Size(size.width * n, size.height))
+        if (peak > 0.02f) drawRect(if (peak > 0.95f) C.red else C.label, Offset(size.width * peak - 3f, 0f), Size(3f, size.height))
     }
 }
 

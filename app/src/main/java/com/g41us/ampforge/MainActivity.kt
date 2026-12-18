@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.compose.animation.togetherWith
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -67,6 +68,8 @@ class MainActivity : ComponentActivity() {
         Rig.init(this)
         Amp.init(this)
         Footswitch.init(this)
+        Stage.load(this)
+        runCatching { Midi.init(this) }
         Listen.ask = {
             val mpm = getSystemService(android.media.projection.MediaProjectionManager::class.java)
             projectionConsent.launch(mpm.createScreenCaptureIntent())
@@ -130,13 +133,21 @@ fun App(ensurePermission: () -> Boolean) {
     val barHeight = 56.dp
     val pad = PaddingValues(top = top.calculateTopPadding(), bottom = barHeight + nav)
 
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Rig.on(P.WAH_ON) && Rig.on(P.WAH_TILT)) { Tilt.update(ctx, Rig.on(P.WAH_ON) && Rig.on(P.WAH_TILT)) }
+
     Box(Modifier.fillMaxSize().background(C.bg)) {
-        when (tab) {
-            0 -> RigScreen(pad, r)
-            1 -> PracticeScreen(pad, r)
-            2 -> StudioScreen(pad)
-            3 -> PresetsScreen(pad)
-            else -> SettingsScreen(pad, r)
+        androidx.compose.animation.AnimatedContent(tab, transitionSpec = {
+            androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) togetherWith
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+        }, label = "tab") { t ->
+            when (t) {
+                0 -> RigScreen(pad, r)
+                1 -> PracticeScreen(pad, r)
+                2 -> StudioScreen(pad)
+                3 -> PresetsScreen(pad)
+                else -> SettingsScreen(pad, r)
+            }
         }
         // Solid strip behind the status bar so scrolled content never sits under the clock and icons.
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(top.calculateTopPadding()).background(C.bg))
@@ -158,9 +169,11 @@ fun App(ensurePermission: () -> Boolean) {
             }
             Spacer(Modifier.height(nav))
         }
-        if (Jam.open) JamScreen()
-        if (Stage.open) StageScreen()
-        if (VideoTake.open) VideoScreen()
+        Overlay(Jam.open) { JamScreen() }
+        Overlay(Stage.open) { StageScreen() }
+        Overlay(VideoTake.open) { VideoScreen() }
+        Overlay(SetlistEdit.open) { SetlistEditor() }
+        Overlay(ToneBrowser.open) { ToneBrowserScreen() }
         SavedTakeCard(Modifier.align(Alignment.BottomCenter).padding(bottom = barHeight + nav + 10.dp).padding(horizontal = 12.dp))
         Rig.message?.let { msg ->
             LaunchedEffect(msg) { delay(3500); Rig.message = null }
@@ -169,5 +182,16 @@ fun App(ensurePermission: () -> Boolean) {
                 Text(msg, color = C.label, fontSize = 14.sp)
             }
         }
+        Splash()
     }
+}
+
+/** Full-screen pages slide up from the bottom, like iOS sheets. */
+@Composable
+private fun Overlay(visible: Boolean, content: @Composable () -> Unit) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible,
+        enter = androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { it / 6 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)),
+        exit = androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(200)) { it / 6 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)),
+    ) { content() }
 }
