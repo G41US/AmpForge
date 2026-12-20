@@ -1135,7 +1135,9 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
     var speed by rememberSaveable { mutableStateOf(1f) }
     val search = {
         if (song.isNotBlank()) {
-            val query = "${song.trim()} ${terms[part]}"
+            // "Kiss It Better x Purple Rain": two songs together → look for mashup versions.
+            val mashup = Regex("\\s(x|vs\\.?|&|\\+|mashup)\\s", RegexOption.IGNORE_CASE).containsMatchIn(" ${song.trim()} ")
+            val query = if (mashup) "${song.trim()} mashup ${if (part == 1) "instrumental" else terms[part]}" else "${song.trim()} ${terms[part]}"
             searchUrl = Uri.parse("https://www.youtube.com/results")
                 .buildUpon().appendQueryParameter("search_query", query).build().toString()
             editing = false
@@ -1164,7 +1166,7 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
                         keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { search() }),
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(C.card2).padding(12.dp),
                         decorationBox = { inner ->
-                            if (song.isEmpty()) Text("Song title and artist", color = C.tertiary, fontSize = 16.sp)
+                            if (song.isEmpty()) Text("Song, or a mashup: Song A x Song B", color = C.tertiary, fontSize = 16.sp)
                             inner()
                         },
                     )
@@ -1206,6 +1208,10 @@ fun BackingTrackSearchScreen(pad: PaddingValues) {
                     },
                     contentAlignment = Alignment.Center,
                 ) { Icon(Icons.restart, "Restart track", tint = C.label, modifier = Modifier.size(20.dp)) }
+            }
+            // The part filter stays one tap away while a video plays.
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEachIndexed { index, label -> Chip(label, part == index) { part = index; search() } }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
