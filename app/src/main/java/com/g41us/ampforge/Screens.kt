@@ -858,7 +858,7 @@ fun PresetsScreen(pad: PaddingValues) {
                 }
             }
         }
-        if (tab == 0 && onlineSearched) {
+        if (tab == 0 && onlineSearched && (onlineResults.isNotEmpty() || onlineLoading || onlineError == null)) {
             SectionTitle(if (PresetSearch.mashup.isNotEmpty()) "Songs in the mashup" else "Song matches")
             if (onlineResults.isEmpty() && !onlineLoading && onlineError == null) {
                 Text("No recording found. Try just the song title.", color = C.secondary, fontSize = 14.sp,
