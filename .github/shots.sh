@@ -65,6 +65,9 @@ tap "Search online"; sleep 8; shot 11_online_results
 adb shell input swipe 540 1700 540 900 400; sleep 2; shot 11b_online_results_scrolled
 adb shell input keyevent KEYCODE_BACK
 tab 4; tab 3; sleep 2; shot 11c_search_kept
+tap Clear; sleep 1; adb shell input tap 540 744; sleep 1
+adb shell input text "kiss%sit%sbetter%sx%spurple%srain"; adb shell input keyevent KEYCODE_BACK; sleep 1
+tap "Search online"; sleep 15; shot 11d_mashup
 # Large text check
 adb shell settings put system font_scale 1.5; sleep 2
 tab 0; sleep 2; shot 10_rig_large_text

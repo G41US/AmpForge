@@ -666,6 +666,7 @@ object PresetSearch {
     var error by mutableStateOf<String?>(null)
     var libraryError by mutableStateOf<String?>(null)
     var searched by mutableStateOf(false)
+    var mashup by mutableStateOf<List<String>>(emptyList())
     var generatingId by mutableStateOf<String?>(null)
     var tab by mutableIntStateOf(0)
     var shown = 30
@@ -764,7 +765,10 @@ fun PresetsScreen(pad: PaddingValues) {
                         onlineSearched = true
                         scope.launch {
                             try {
-                                onlineResults = searchMusicBrainz(songQuery)
+                                val parts = mashupParts(songQuery)
+                                PresetSearch.mashup = if (parts.size >= 2) parts else emptyList()
+                                // A mashup is searched song by song: the best few for each.
+                                onlineResults = if (parts.size >= 2) parts.flatMap { searchMusicBrainz(it).take(4) } else searchMusicBrainz(songQuery)
                                 try { onlineToneEntries = fetchOnlineToneLibrary() }
                                 catch (e: Exception) { libraryError = "Online tone library is unavailable right now." }
                             } catch (e: Exception) {
@@ -794,10 +798,11 @@ fun PresetsScreen(pad: PaddingValues) {
         var shown by remember(tab) { mutableIntStateOf(if (tab == PresetSearch.tab) PresetSearch.shown else 30) }
         LaunchedEffect(shown) { PresetSearch.shown = shown }
         val list = if (tab == 0 && songQuery.isNotBlank()) {
-            val terms = songQuery.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+            // For a mashup, a preset matching either song counts.
+            val parts = mashupParts(songQuery).map { part -> part.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() } }
             Rig.songPresets.filter { p ->
                 val searchable = "${p.name} ${p.artist.orEmpty()}".lowercase()
-                terms.all { it in searchable }
+                parts.any { terms -> terms.all { it in searchable } }
             }
         } else allList
         Text(
@@ -838,8 +843,23 @@ fun PresetsScreen(pad: PaddingValues) {
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp))
         }
 
+        if (tab == 0 && onlineSearched && PresetSearch.mashup.isNotEmpty()) {
+            SectionTitle("Mashup")
+            Card {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(PresetSearch.mashup.joinToString(" × ") { w -> w.split(' ').joinToString(" ") { it.replaceFirstChar(Char::uppercase) } },
+                            color = C.label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("Finds mashup backing tracks. Tone stays on your current preset; pick a song below to change it.",
+                            color = C.secondary, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    PillButton("Play along", { Backing.request = PresetSearch.mashup.joinToString(" x ") }, tint = C.orange, filled = true, icon = Icons.backing)
+                }
+            }
+        }
         if (tab == 0 && onlineSearched) {
-            SectionTitle("Song matches")
+            SectionTitle(if (PresetSearch.mashup.isNotEmpty()) "Songs in the mashup" else "Song matches")
             if (onlineResults.isEmpty() && !onlineLoading && onlineError == null) {
                 Text("No recording found. Try just the song title.", color = C.secondary, fontSize = 14.sp,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp))

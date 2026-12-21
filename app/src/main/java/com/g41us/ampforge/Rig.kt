@@ -114,17 +114,24 @@ suspend fun searchMusicBrainz(query: String): List<MusicRecording> = withContext
     throw java.io.IOException(serviceMessage)
 }
 
+/** "Kiss It Better x Purple Rain" → ["Kiss It Better", "Purple Rain"]; one song → just that song. */
+fun mashupParts(query: String): List<String> =
+    query.split(Regex("\\s+(?:x|vs\\.?|&|\\+|mashup)\\s+", RegexOption.IGNORE_CASE)).map { it.trim() }.filter { it.isNotEmpty() }
+
 /**
- * Originals before covers: songs whose artist you typed come first, then exact titles,
- * oldest release first. One row per song + artist.
+ * The song you typed first (title match), then the artist you typed, then oldest release so
+ * originals beat covers. Unrelated titles are dropped when real matches exist. One row per song + artist.
  */
 fun rankRecordings(query: String, list: List<MusicRecording>): List<MusicRecording> {
-    fun norm(x: String) = x.lowercase().filter { it.isLetterOrDigit() }
+    fun norm(x: String) = x.lowercase().substringBefore(" (").filter { it.isLetterOrDigit() }
     val q = norm(query)
-    return list.distinctBy { norm(it.title) + "|" + norm(it.artist) }
+    fun titleScore(r: MusicRecording): Int { val t = norm(r.title); return when { t.isEmpty() -> 2; t == q || q.startsWith(t) -> 0; t.contains(q) -> 1; else -> 2 } }
+    val unique = list.distinctBy { norm(it.title) + "|" + it.artist.lowercase() }
+    val good = unique.filter { titleScore(it) < 2 }
+    return (if (good.size >= 3) good else unique)
         .sortedWith(compareBy<MusicRecording>(
-            { if (norm(it.artist).length >= 4 && q.contains(norm(it.artist))) 0 else 1 },
-            { val t = norm(it.title); if (t == q || q.startsWith(t)) 0 else 1 },
+            { titleScore(it) },
+            { val a = norm(it.artist); if (a.length >= 4 && q.removePrefix(norm(it.title)).contains(a)) 0 else 1 },
             { it.firstReleaseDate ?: "9999" },
         ))
         .take(25)
