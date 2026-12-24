@@ -57,7 +57,7 @@ suspend fun searchItunes(query: String): List<MusicRecording> = withContext(Disp
                     genre = o.optString("primaryGenreName").takeIf { it.isNotBlank() },
                 ))
             }
-        })
+        }, byDate = false)
     } finally { c.disconnect() }
 }
 
@@ -154,7 +154,8 @@ fun mashupParts(query: String): List<String> =
  * The song you typed first (title match), then the artist you typed, then oldest release so
  * originals beat covers. Unrelated titles are dropped when real matches exist. One row per song + artist.
  */
-fun rankRecordings(query: String, list: List<MusicRecording>): List<MusicRecording> {
+/** byDate: MusicBrainz has no popularity, so oldest = original; Apple's own order is already by popularity. */
+fun rankRecordings(query: String, list: List<MusicRecording>, byDate: Boolean = true): List<MusicRecording> {
     fun norm(x: String) = x.lowercase().substringBefore(" (").filter { it.isLetterOrDigit() }
     val q = norm(query)
     fun titleScore(r: MusicRecording): Int { val t = norm(r.title); return when { t.isEmpty() -> 2; t == q || q.startsWith(t) -> 0; t.contains(q) -> 1; else -> 2 } }
@@ -164,7 +165,7 @@ fun rankRecordings(query: String, list: List<MusicRecording>): List<MusicRecordi
         .sortedWith(compareBy<MusicRecording>(
             { titleScore(it) },
             { val a = norm(it.artist); if (a.length >= 4 && q.removePrefix(norm(it.title)).contains(a)) 0 else 1 },
-            { it.firstReleaseDate ?: "9999" },
+            { if (byDate) it.firstReleaseDate ?: "9999" else "" },
         ))
         .take(25)
 }

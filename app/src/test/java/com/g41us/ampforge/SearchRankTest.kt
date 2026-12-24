@@ -32,3 +32,10 @@ class SearchRankTest {
         assertEquals(listOf("a song", "b song"), mashupParts("a song VS b song"))
     }
 }
+
+class PopularityOrderTest {
+    @Test fun appleOrderKeptForSameTitle() {
+        val list = listOf(MusicRecording("1", "Kiss It Better", "Rihanna", "2016", null), MusicRecording("2", "Kiss It Better", "Lisa Tingle", "1999", null))
+        org.junit.Assert.assertEquals("Rihanna", rankRecordings("kiss it better", list, byDate = false).first().artist)
+    }
+}
