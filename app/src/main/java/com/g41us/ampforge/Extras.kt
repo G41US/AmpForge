@@ -252,29 +252,105 @@ object ToneMatch {
         }
     }
 
-    /** bands dB [bass, lowMid, mid, treble, presence] + flatness → knob values. */
-    fun matchValues(p: FloatArray): FloatArray {
-        val v = P.DEFAULTS.copyOf()
-        val f = p[5]
-        fun knob(x: Float) = (Math.round(x.coerceIn(1f, 9f) * 2) / 2f)
-        // Noise-like upper mids mean distortion; pure tones mean clean.
-        val (model, gain) = when {
-            f < 0.06f -> 0f to 4f + f / 0.06f * 2
-            f < 0.13f -> 1f to 4f + (f - 0.06f) / 0.07f * 4
-            f < 0.22f -> 2f to 5f + (f - 0.13f) / 0.09f * 3
-            else -> 3f to (6f + (f - 0.22f) * 10).coerceAtMost(9f)
-        }
-        v[P.AMP_MODEL] = model
-        v[P.AMP_GAIN] = knob(gain)
-        val mid = p[2]
-        v[P.BASS] = knob(5 + (p[0] - mid - 6) * 0.35f)
-        v[P.MID] = knob(5 + (mid - (p[1] + p[3]) / 2) * 0.4f)
-        v[P.TREBLE] = knob(5 + (p[3] - mid + 6) * 0.35f)
-        v[P.PRESENCE] = knob(5 + (p[4] - mid + 12) * 0.3f)
-        v[P.CAB_TYPE] = if (model >= 2f) 2f else if (model == 1f) 1f else 0f
-        v[P.REV_MIX] = 2f
-        return v
+    fun matchValues(p: FloatArray): FloatArray = toneFromProfile(P.DEFAULTS.copyOf().also { it[P.REV_MIX] = 2f }, p)
+}
+
+/**
+ * Adjusts a genre-based starting tone with what the real recording sounds like.
+ * Calibrated on full-mix song previews: noise-like upper mids (flatness ≥ 0.30) only show up
+ * with heavy distortion (Metallica 0.37, Nirvana 0.34); clean and crunch songs overlap (0.03–0.18)
+ * because vocals and cymbals dominate, so below that the genre decides the amp and gain.
+ * EQ always follows the recording (Master of Puppets → scooped mids).
+ */
+fun toneFromProfile(base: FloatArray, p: FloatArray): FloatArray {
+    val v = base.copyOf()
+    fun knob(x: Float) = Math.round(x.coerceIn(2f, 8.5f) * 2) / 2f
+    if (p[5] >= 0.30f) {
+        v[P.AMP_MODEL] = 3f
+        v[P.AMP_GAIN] = (7f + (p[5] - 0.30f) * 20).coerceAtMost(9f)
+        v[P.GATE_ON] = 1f; v[P.CHORUS_ON] = 0f
     }
+    val mid = p[2]
+    v[P.BASS] = knob(5 + (p[0] - mid - 6) * 0.3f)
+    v[P.MID] = knob(5 + (mid - (p[1] + p[3]) / 2) * 0.4f)
+    v[P.TREBLE] = knob(5 + (p[3] - mid + 4) * 0.3f)
+    v[P.PRESENCE] = knob(5 + (p[4] - mid + 10) * 0.25f)
+    v[P.CAB_TYPE] = when (v[P.AMP_MODEL].toInt()) { 0 -> 0f; 1 -> 1f; else -> 2f }
+    return v
+}
+
+/** Downloads a song's 30 s preview and measures it: [bass, lowMid, mid, treble, presence dB, flatness]. */
+suspend fun songProfile(ctx: Context, url: String): FloatArray? = withContext(Dispatchers.IO) {
+    if (!Native.loaded) return@withContext null
+    val file = File(ctx.cacheDir, "preview.m4a")
+    try {
+        (URL(url).openConnection() as HttpURLConnection).run {
+            connectTimeout = 10000; readTimeout = 20000
+            inputStream.use { i -> file.outputStream().use { i.copyTo(it) } }
+            disconnect()
+        }
+        val pcm = decodeToStereo48k(file) ?: return@withContext null
+        val sum = FloatArray(6); val snap = FloatArray(6); var n = 0
+        val hop = 12000
+        var i = 0
+        while (i + hop <= pcm.size / 2) {
+            Native.chordPush(pcm.copyOfRange(2 * i, 2 * (i + hop)), hop)
+            if (Native.toneProfile(snap)) { for (k in 0..5) sum[k] += snap[k]; n++ }
+            i += hop
+        }
+        if (n < 10) null else FloatArray(6) { sum[it] / n }
+    } catch (_: Exception) { null } finally { file.delete() }
+}
+
+/** Decodes any audio file to interleaved stereo float at 48 kHz (linear resampling is plenty for spectrum bands). */
+private fun decodeToStereo48k(file: File): FloatArray? {
+    val ex = android.media.MediaExtractor().apply { setDataSource(file.path) }
+    val track = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME)!!.startsWith("audio/") } ?: return null
+    ex.selectTrack(track)
+    val fmt = ex.getTrackFormat(track)
+    val codec = android.media.MediaCodec.createDecoderByType(fmt.getString(android.media.MediaFormat.KEY_MIME)!!)
+    codec.configure(fmt, null, null, 0); codec.start()
+    var rate = fmt.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
+    var ch = fmt.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT)
+    val out = java.io.ByteArrayOutputStream()
+    val info = android.media.MediaCodec.BufferInfo()
+    var inDone = false
+    try {
+        while (true) {
+            if (!inDone) {
+                val ib = codec.dequeueInputBuffer(10000)
+                if (ib >= 0) {
+                    val n = ex.readSampleData(codec.getInputBuffer(ib)!!, 0)
+                    if (n < 0) { codec.queueInputBuffer(ib, 0, 0, 0, android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM); inDone = true }
+                    else { codec.queueInputBuffer(ib, 0, n, ex.sampleTime, 0); ex.advance() }
+                }
+            }
+            val ob = codec.dequeueOutputBuffer(info, 10000)
+            if (ob == android.media.MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                rate = codec.outputFormat.getInteger(android.media.MediaFormat.KEY_SAMPLE_RATE)
+                ch = codec.outputFormat.getInteger(android.media.MediaFormat.KEY_CHANNEL_COUNT)
+            } else if (ob >= 0) {
+                val b = codec.getOutputBuffer(ob)!!
+                val bytes = ByteArray(info.size); b.get(bytes); out.write(bytes)
+                codec.releaseOutputBuffer(ob, false)
+                if (info.flags and android.media.MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+            }
+        }
+    } finally { codec.stop(); codec.release(); ex.release() }
+    val sb = java.nio.ByteBuffer.wrap(out.toByteArray()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+    val frames = sb.remaining() / ch
+    if (frames == 0) return null
+    val outFrames = (frames.toLong() * 48000 / rate).toInt()
+    val res = FloatArray(outFrames * 2)
+    for (j in 0 until outFrames) {
+        val pos = j.toDouble() * rate / 48000
+        val i0 = pos.toInt().coerceAtMost(frames - 1); val i1 = (i0 + 1).coerceAtMost(frames - 1); val t = (pos - i0).toFloat()
+        for (c in 0..1) {
+            val cc = if (ch == 1) 0 else c
+            res[2 * j + c] = (sb.get(i0 * ch + cc) * (1 - t) + sb.get(i1 * ch + cc) * t) / 32768f
+        }
+    }
+    return res
 }
 
 // ============================================================================ Tone3000 model browser

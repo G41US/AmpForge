@@ -768,7 +768,7 @@ fun PresetsScreen(pad: PaddingValues) {
                                 val parts = mashupParts(songQuery)
                                 PresetSearch.mashup = if (parts.size >= 2) parts else emptyList()
                                 // A mashup is searched song by song: the best few for each.
-                                onlineResults = if (parts.size >= 2) parts.flatMap { searchMusicBrainz(it).take(4) } else searchMusicBrainz(songQuery)
+                                onlineResults = if (parts.size >= 2) parts.flatMap { searchSongs(it).take(4) } else searchSongs(songQuery)
                                 try { onlineToneEntries = fetchOnlineToneLibrary() }
                                 catch (e: Exception) { libraryError = "Online tone library is unavailable right now." }
                             } catch (e: Exception) {
@@ -883,8 +883,15 @@ fun PresetsScreen(pad: PaddingValues) {
                                 generatingId == null -> {
                                     generatingId = recording.id
                                     scope.launch {
-                                        val genres = try { fetchMusicBrainzArtistGenres(recording.artistId) } catch (_: Exception) { emptyList() }
-                                        generateClosestTone(recording, genres).let { PresetSearch.extra = listOf(it); Rig.apply(it) }
+                                        val genres = recording.genre?.let { listOf(it) }
+                                            ?: try { fetchMusicBrainzArtistGenres(recording.artistId) } catch (_: Exception) { emptyList() }
+                                        val base = generateClosestTone(recording, genres)
+                                        // Listen to the real song's preview and shape the tone from it.
+                                        val profile = recording.previewUrl?.let { songProfile(context, it) }
+                                        val tone = if (profile == null) base
+                                            else base.copy(name = "${recording.title} · Matched", values = toneFromProfile(base.values, profile),
+                                                artist = "${recording.artist} · matched from the recording")
+                                        tone.let { PresetSearch.extra = listOf(it); Rig.apply(it) }
                                         generatingId = null
                                         Backing.request = "${recording.title} ${recording.artist}"
                                     }
@@ -898,7 +905,7 @@ fun PresetsScreen(pad: PaddingValues) {
                                 Text(recording.artist + (recording.firstReleaseDate?.take(4)?.let { " · $it" } ?: ""), color = C.secondary, fontSize = 13.sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
-                                    when { localTone != null -> "Tone ready"; onlineTone != null -> "Tone ready · ${onlineTone.part}"; else -> "Approximate tone from the genre" },
+                                    when { localTone != null -> "Tone ready"; onlineTone != null -> "Tone ready · ${onlineTone.part}"; recording.previewUrl != null -> "Tone matched from the recording"; else -> "Approximate tone from the genre" },
                                     color = if (localTone != null || onlineTone != null) C.green else C.secondary, fontSize = 12.sp,
                                 )
                             }

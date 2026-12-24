@@ -68,6 +68,11 @@ tab 4; tab 3; sleep 2; shot 11c_search_kept
 tap Clear; sleep 1; adb shell input tap 540 744; sleep 1
 adb shell input text "kiss%sit%sbetter%sx%spurple%srain"; adb shell input keyevent KEYCODE_BACK; sleep 1
 tap "Search online"; sleep 15; shot 11d_mashup
+tap Clear; sleep 1; adb shell input tap 540 744; sleep 1
+adb shell input text "what%sonce%swas%shers"; adb shell input keyevent KEYCODE_BACK; sleep 1
+tap "Search online"; sleep 12; shot 11e_search_hers
+tap "Play along"; sleep 30; shot 11f_matched_tone
+adb shell input keyevent KEYCODE_BACK; sleep 2
 # Large text check
 adb shell settings put system font_scale 1.5; sleep 2
 tab 0; sleep 2; shot 10_rig_large_text

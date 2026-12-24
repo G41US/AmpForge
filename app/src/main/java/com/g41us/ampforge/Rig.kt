@@ -27,7 +27,39 @@ data class MusicRecording(
     val firstReleaseDate: String?,
     val durationMs: Int?,
     val artistId: String? = null,
+    val previewUrl: String? = null,
+    val genre: String? = null,
 )
+
+/** Apple's song search first (fast, has genre and a 30 s preview); MusicBrainz if Apple fails. */
+suspend fun searchSongs(query: String): List<MusicRecording> =
+    try { searchItunes(query).ifEmpty { searchMusicBrainz(query) } } catch (_: Exception) { searchMusicBrainz(query) }
+
+suspend fun searchItunes(query: String): List<MusicRecording> = withContext(Dispatchers.IO) {
+    val url = "https://itunes.apple.com/search?media=music&entity=song&limit=50&term=" + URLEncoder.encode(query.trim(), "UTF-8")
+    val c = URL(url).openConnection() as HttpURLConnection
+    try {
+        c.connectTimeout = 10000; c.readTimeout = 10000
+        if (c.responseCode !in 200..299) throw java.io.IOException("Song search HTTP ${c.responseCode}")
+        val a = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optJSONArray("results") ?: JSONArray()
+        rankRecordings(query, buildList {
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                val title = o.optString("trackName").trim()
+                if (title.isEmpty() || o.optString("kind") != "song") continue
+                add(MusicRecording(
+                    id = "it" + o.optLong("trackId"),
+                    title = title,
+                    artist = o.optString("artistName").ifBlank { "Unknown artist" },
+                    firstReleaseDate = o.optString("releaseDate").take(10).takeIf { it.isNotBlank() },
+                    durationMs = o.optInt("trackTimeMillis", 0).takeIf { it > 0 },
+                    previewUrl = o.optString("previewUrl").takeIf { it.startsWith("https://") },
+                    genre = o.optString("primaryGenreName").takeIf { it.isNotBlank() },
+                ))
+            }
+        })
+    } finally { c.disconnect() }
+}
 
 private var lastMusicBrainzRequestAt = 0L
 
@@ -473,6 +505,7 @@ object Rig {
         song("The Boys of Summer", "Don Henley", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 5f, P.CHORUS_MIX to 4f, P.DELAY_ON to 1f, P.DELAY_TIME to 380f, P.DELAY_MIX to 2f),
         song("Africa", "Toto", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 4.5f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 5f, P.CHORUS_MIX to 4f, P.CAB_TYPE to 0f, P.REV_MIX to 2.5f),
         song("Rosanna", "Toto", P.AMP_MODEL to CLEAN, P.AMP_GAIN to 5f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 4f, P.CHORUS_MIX to 3f, P.CAB_TYPE to 1f),
+        song("Kiss It Better", "Rihanna", P.AMP_MODEL to LEAD, P.AMP_GAIN to 5.5f, P.BASS to 4.5f, P.MID to 6.5f, P.TREBLE to 6f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 3f, P.DRIVE_LEVEL to 6f, P.CHORUS_ON to 1f, P.CHORUS_DEPTH to 4f, P.CHORUS_MIX to 3f, P.DELAY_ON to 1f, P.DELAY_TIME to 380f, P.DELAY_FB to 3f, P.DELAY_MIX to 3f, P.REV_SIZE to 8f, P.REV_MIX to 4.5f),
         song("Purple Rain", "Prince", P.AMP_MODEL to LEAD, P.AMP_GAIN to 6.5f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 4f, P.DELAY_ON to 1f, P.DELAY_TIME to 450f, P.DELAY_MIX to 3f, P.REV_SIZE to 8f, P.REV_MIX to 4f),
         song("The Thrill Is Gone", "B.B. King", P.AMP_MODEL to LEAD, P.AMP_GAIN to 5.5f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 3f, P.MID to 7f, P.TREBLE to 5f, P.REV_MIX to 3f),
         song("Crossroads", "Cream", P.AMP_MODEL to CRUNCH, P.AMP_GAIN to 7f, P.DRIVE_ON to 1f, P.DRIVE_GAIN to 5f, P.MID to 7f, P.CAB_TYPE to 2f),
